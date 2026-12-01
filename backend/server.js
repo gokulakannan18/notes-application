@@ -15,7 +15,6 @@ const categoryRoutes = require("./routes/categoryRoutes");
 const app = express();
 app.use(passport.initialize());
 
-
 app.use(express.json());
 
 app.use(express.static(path.join(__dirname, "../frontend")));

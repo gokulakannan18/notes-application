@@ -32,9 +32,17 @@ const noteSchema = new mongoose.Schema({
         default: null
     },
     tags: {
-    type: [String],
-    default: []
-}
+        type: [String],
+        default: []
+    },
+    reminderAt: {
+        type: Date,
+        default: null
+    },
+    isReminderActive: {
+        type: Boolean,
+        default: false
+    }
 }, {
     timestamps: true
 });

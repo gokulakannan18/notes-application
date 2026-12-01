@@ -1,16 +1,27 @@
 const express = require("express");
 const router = express.Router();
 const Note = require("../models/Note");
+
 router.post("/", async (req, res) => {
     try {
-        const { title, description, category, folder } = req.body;
+        const {
+            title,
+            description,
+            category,
+            folder,
+            tags,
+            reminderAt,
+            isReminderActive
+        } = req.body;
 
         const note = await Note.create({
             title,
             description,
             category,
             folder,
-            tags: req.body.tags || []
+            tags: tags || [],
+            reminderAt: reminderAt || null,
+            isReminderActive: isReminderActive || false
         });
 
         res.status(201).json(note);
@@ -18,6 +29,7 @@ router.post("/", async (req, res) => {
         res.status(400).json({ message: err.message });
     }
 });
+
 router.get("/", async (req, res) => {
     try{
         const notes = await Note.find().sort({ isPinned: -1, updatedAt: -1 });
@@ -39,6 +51,7 @@ router.get("/:id", async (req, res) => {
         res.status(400).json({ message: "Invalid note ID" });
     }
 });
+
 router.put("/:id", async (req, res) => {
     try {
         const updateData = {
@@ -49,6 +62,10 @@ router.put("/:id", async (req, res) => {
             updateData.tags = req.body.tags
                 .map(tag => tag.trim())
                 .filter(tag => tag !== "");
+        }
+
+        if (req.body.isReminderActive === false) {
+            updateData.reminderAt = null;
         }
 
         const note = await Note.findByIdAndUpdate(
@@ -66,6 +83,7 @@ router.put("/:id", async (req, res) => {
         res.status(400).json({ message: err.message });
     }
 });
+
 router.delete("/:id", async (req, res) => {
     try {
         const note = await Note.findByIdAndDelete(req.params.id);
