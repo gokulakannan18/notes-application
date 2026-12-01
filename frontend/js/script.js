@@ -1,4 +1,5 @@
 const API_URL = "/api/notes";
+let notificationPermissionGranted = false;
 
 const notesContainer = document.getElementById("notesContainer");
 const noteForm = document.getElementById("noteForm");
@@ -22,10 +23,77 @@ const categorySection = document.getElementById("categorySection");
 
 const foldersToggle = document.getElementById("foldersToggle");
 const folderSection = document.getElementById("folderSection");
+const reminderToggle = document.getElementById("reminderToggle");
+const reminderFields = document.getElementById("reminderFields");
+const reminderDate = document.getElementById("reminderDate");
+const reminderTime = document.getElementById("reminderTime");
+const reminderNotification = document.getElementById("reminderNotification");
+const reminderNotificationMessage = document.getElementById("reminderNotificationMessage");
 let notes = [];
 let folders = [];
 let editingId = null;
+let currentReminderNoteId = null;
 let currentFilter = "all";
+
+function setReminderMinimum() {
+    const now = new Date();
+
+    const today = now.toISOString().split("T")[0];
+
+    reminderDate.min = today;
+
+    if (reminderDate.value === today) {
+        const hours = String(now.getHours()).padStart(2, "0");
+        const minutes = String(now.getMinutes()).padStart(2, "0");
+
+        reminderTime.min = `${hours}:${minutes}`;
+    } else {
+        reminderTime.min = "00:00";
+    }
+}
+
+reminderDate.addEventListener("change", setReminderMinimum);
+
+reminderTime.addEventListener("focus", setReminderMinimum);
+
+function showToast(title, message, type = "success") {
+    const toastContainer = document.getElementById("toastContainer");
+
+    const toast = document.createElement("div");
+    toast.className = `toast toast-${type}`;
+
+    let icon = "✓";
+
+    if (type === "delete") {
+        icon = "🗑";
+    } else if (type === "error") {
+        icon = "✕";
+    }
+
+    toast.innerHTML = `
+        <div class="toast-icon">${icon}</div>
+        <div class="toast-content">
+            <div class="toast-title">${title}</div>
+            <div class="toast-message">${message}</div>
+        </div>
+        <button class="toast-close">&times;</button>
+        <div class="toast-progress"></div>
+    `;
+
+    toastContainer.appendChild(toast);
+
+    const closeButton = toast.querySelector(".toast-close");
+
+    closeButton.addEventListener("click", () => {
+        toast.classList.add("hide");
+        setTimeout(() => toast.remove(), 300);
+    });
+
+    setTimeout(() => {
+        toast.classList.add("hide");
+        setTimeout(() => toast.remove(), 300);
+    }, 3000);
+}
 
 async function loadCategories() {
     try {
@@ -46,7 +114,6 @@ async function loadCategories() {
             option.textContent = category.name;
             noteCategory.appendChild(option);
 
-            // Create category button
             const button = document.createElement("button");
             button.className = "nav-btn";
             button.textContent = category.name;
@@ -64,43 +131,73 @@ async function loadCategories() {
                 displayNotes();
             });
 
-            // Create delete button
             const deleteButton = document.createElement("button");
             deleteButton.className = "delete-category-btn";
             deleteButton.textContent = "×";
             deleteButton.title = "Delete category";
 
-            deleteButton.addEventListener("click", async (event) => {
+            deleteButton.addEventListener("click", (event) => {
                 event.stopPropagation();
 
-                if (!confirm(`Delete category "${category.name}"?`)) {
-                    return;
-                }
+                const modal = document.getElementById("customModal");
+                const modalTitle = document.getElementById("modalTitle");
+                const modalMessage = document.getElementById("modalMessage");
+                const modalInput = document.getElementById("modalInput");
+                const modalCancelBtn = document.getElementById("modalCancelBtn");
+                const modalConfirmBtn = document.getElementById("modalConfirmBtn");
 
-                try {
-                    const deleteResponse = await fetch(
-                        `/api/categories/${category._id}`,
-                        {
-                            method: "DELETE"
+                modalTitle.textContent = "Delete Category?";
+                modalMessage.textContent = `Are you sure you want to delete "${category.name}"? This action cannot be undone.`;
+
+                modalInput.style.display = "none";
+                modalConfirmBtn.textContent = "Delete";
+                modalConfirmBtn.style.background = "#dc2626";
+
+                modal.classList.remove("hidden");
+
+                modalCancelBtn.onclick = () => {
+                    modal.classList.add("hidden");
+                     modalInput.style.display = "";
+    modalConfirmBtn.style.background = "";
+                };
+
+                modalConfirmBtn.onclick = async () => {
+                    try {
+                        const deleteResponse = await fetch(
+                            `/api/categories/${category._id}`,
+                            {
+                                method: "DELETE"
+                            }
+                        );
+
+                        const data = await deleteResponse.json();
+
+                        if (!deleteResponse.ok) {
+                            modalMessage.textContent = data.message || "Failed to delete category.";
+                            return;
                         }
-                    );
 
-                    const data = await deleteResponse.json();
+                        modal.classList.add("hidden");
 
-                    if (deleteResponse.ok) {
-                        alert("Category deleted successfully!");
+                        modalInput.style.display = "";
+                        modalConfirmBtn.style.background = "";
+
                         await loadCategories();
                         await getNotes();
-                    } else {
-                        alert(data.message || "Failed to delete category");
+
+                        showToast(
+                            "Category Deleted",
+                            `"${category.name}" has been deleted.`,
+                            "delete"
+                        );
+
+                    } catch (error) {
+                        modalMessage.textContent = "Error deleting category. Please try again.";
+                        console.log(error);
                     }
-                } catch (error) {
-                    alert("Error deleting category");
-                    console.log(error);
-                }
+                };
             });
 
-            // Put both buttons inside a wrapper
             const categoryItem = document.createElement("div");
             categoryItem.className = "category-item";
 
@@ -157,23 +254,59 @@ deleteBtn.textContent = "×";
 deleteBtn.className = "delete-folder-btn";
 deleteBtn.title = "Delete folder";
 
-deleteBtn.addEventListener("click", async (e) => {
+deleteBtn.addEventListener("click", (e) => {
     e.stopPropagation();
 
-    const confirmDelete = confirm(`Delete folder "${folder.name}"?`);
+    const modal = document.getElementById("customModal");
+    const modalTitle = document.getElementById("modalTitle");
+    const modalMessage = document.getElementById("modalMessage");
+    const modalInput = document.getElementById("modalInput");
+    const modalCancelBtn = document.getElementById("modalCancelBtn");
+    const modalConfirmBtn = document.getElementById("modalConfirmBtn");
 
-    if (!confirmDelete) return;
+    modalTitle.textContent = "Delete Folder?";
+    modalMessage.textContent = `Are you sure you want to delete "${folder.name}"? This action cannot be undone.`;
 
-    const response = await fetch(`/api/folders/${folder._id}`, {
-        method: "DELETE"
-    });
+    modalInput.style.display = "none";
+    modalConfirmBtn.textContent = "Delete";
+    modalConfirmBtn.style.background = "#dc2626";
 
-    if (response.ok) {
-        await loadFolders();
-        getNotes();
-    } else {
-        alert("Failed to delete folder");
-    }
+    modal.classList.remove("hidden");
+
+    modalCancelBtn.onclick = () => {
+        modal.classList.add("hidden");
+    };
+
+    modalConfirmBtn.onclick = async () => {
+        try {
+            const response = await fetch(`/api/folders/${folder._id}`, {
+                method: "DELETE"
+            });
+
+            const data = await response.json();
+
+            if (!response.ok) {
+                modalMessage.textContent = data.message || "Failed to delete folder.";
+                return;
+            }
+
+            modal.classList.add("hidden");
+            modalInput.style.display = "";
+            modalConfirmBtn.style.background = "";
+
+            await loadFolders();
+            await getNotes();
+
+            showToast(
+                "Folder Deleted",
+                `"${folder.name}" has been deleted.`,
+                "delete"
+            );
+        } catch (error) {
+            modalMessage.textContent = "Error deleting folder. Please try again.";
+            console.log(error);
+        }
+    };
 });
 
 const folderContainer = document.createElement("div");
@@ -189,6 +322,7 @@ folderFilters.appendChild(folderContainer);
         console.log(error);
     }
 }
+
 async function getNotes() {
     try {
         const response = await fetch(API_URL);
@@ -198,7 +332,10 @@ async function getNotes() {
         }
 
         notes = await response.json();
+
         displayNotes();
+        updateHomeReminderCount();
+
     } catch (error) {
         console.log(error);
         notesContainer.innerHTML =
@@ -207,6 +344,7 @@ async function getNotes() {
 }
 
 function displayNotes() {
+    
     const searchText = searchInput.value.toLowerCase();
 
     let filteredNotes = notes.filter(note => {
@@ -286,7 +424,7 @@ if (note.tags && note.tags.length > 0) {
     note.tags.forEach(tag => {
         const tagElement = document.createElement("span");
         tagElement.className = "note-tag";
-        tagElement.textContent = tag;
+        tagElement.textContent = `#${tag.replace(/^#/, "")}`;
 
         tagsContainer.appendChild(tagElement);
     });
@@ -343,7 +481,29 @@ cancelBtn.addEventListener("click", () => {
 
 noteForm.addEventListener("submit", async (e) => {
     e.preventDefault();
+   if (reminderToggle.checked) {
+    if (!reminderDate.value || !reminderTime.value) {
+        showToast(
+            "Reminder Required",
+            "Please select both reminder date and time.",
+            "warning"
+        );
+        return;
+    }
 
+    const selectedReminder = new Date(
+        `${reminderDate.value}T${reminderTime.value}`
+    );
+
+    if (selectedReminder <= new Date()) {
+        showToast(
+            "Invalid Reminder",
+            "Please select a future date and time.",
+            "warning"
+        );
+        return;
+    }
+}
    const noteData = {
     title: noteTitle.value.trim(),
     description: noteDescription.value.trim(),
@@ -354,7 +514,12 @@ noteForm.addEventListener("submit", async (e) => {
         .split(",")
         .map(tag => tag.trim())
         .filter(tag => tag !== "")
-)]
+)],
+reminderAt: reminderToggle.checked
+    ? new Date(`${reminderDate.value}T${reminderTime.value}`).toISOString()
+    : null,
+
+isReminderActive: reminderToggle.checked
 
 };
 
@@ -388,18 +553,25 @@ noteForm.addEventListener("submit", async (e) => {
          const errorData = await response.json();
     throw new Error(errorData.message || "Unable to save note");
 }
-        noteForm.reset();
-        noteFormContainer.classList.add("hidden");
-        editingId = null;
+  if (editingId) {
+    showToast("Note Updated", "Your changes have been saved.");
+} else {
+    showToast("Note Created", "Your note has been saved successfully.");
+}
 
-        getNotes();
+noteForm.reset();
+noteFormContainer.classList.add("hidden");
+editingId = null;
 
+getNotes();   
+    
     } catch (error) {
         alert(error.message);
     }
 });
 
 function editNote(note) {
+
     editingId = note._id;
 
     noteTitle.value = note.title;
@@ -411,33 +583,92 @@ function editNote(note) {
     noteCategory.value = note.category;
     noteFolder.value = note.folder || "";
     noteTags.value = (note.tags || []).join(", ");
+    // Load existing reminder
+if (note.isReminderActive && note.reminderAt) {
+    const reminder = new Date(note.reminderAt);
+
+    reminderToggle.checked = true;
+    reminderFields.classList.remove("hidden");
+
+    reminderDate.value = reminder.getFullYear() + "-" +
+        String(reminder.getMonth() + 1).padStart(2, "0") + "-" +
+        String(reminder.getDate()).padStart(2, "0");
+
+    reminderTime.value = String(reminder.getHours()).padStart(2, "0") + ":" +
+        String(reminder.getMinutes()).padStart(2, "0");
+} else {
+    reminderToggle.checked = false;
+    reminderFields.classList.add("hidden");
+    reminderDate.value = "";
+    reminderTime.value = "";
 }
+}
+
 
 async function deleteNote(id) {
-    const confirmDelete = confirm("Are you sure you want to delete this note?");
+    const note = notes.find(n => n._id === id);
+    const noteTitle = note ? note.title : "this note";
 
-    if (!confirmDelete) {
-        return;
-    }
+    const modal = document.getElementById("customModal");
+    const modalTitle = document.getElementById("modalTitle");
+    const modalMessage = document.getElementById("modalMessage");
+    const modalInput = document.getElementById("modalInput");
+    const modalCancelBtn = document.getElementById("modalCancelBtn");
+    const modalConfirmBtn = document.getElementById("modalConfirmBtn");
 
-    try {
-        const response = await fetch(`${API_URL}/${id}`, {
-            method: "DELETE"
-        });
+    modalTitle.textContent = "Delete Note?";
+    modalMessage.textContent = `Are you sure you want to delete "${noteTitle}"? This action cannot be undone.`;
 
-        if (!response.ok) {
-            throw new Error("Unable to delete note");
+    modalInput.style.display = "none";
+    modalConfirmBtn.textContent = "Delete";
+    modalConfirmBtn.style.background = "#dc2626";
+
+    modal.classList.remove("hidden");
+
+    modalCancelBtn.onclick = () => {
+        modal.classList.add("hidden");
+        modalInput.style.display = "";
+        modalConfirmBtn.style.background = "";
+        modalConfirmBtn.textContent = "Create";
+    };
+
+    modalConfirmBtn.onclick = async () => {
+        try {
+            const response = await fetch(`${API_URL}/${id}`, {
+                method: "DELETE"
+            });
+
+            if (!response.ok) {
+                throw new Error("Unable to delete note");
+            }
+
+            modal.classList.add("hidden");
+
+            modalInput.style.display = "";
+            modalConfirmBtn.style.background = "";
+            modalConfirmBtn.textContent = "Create";
+
+            await getNotes();
+
+            showToast(
+                "Note Deleted",
+                `"${noteTitle}" has been removed.`,
+                "delete"
+            );
+
+        } catch (error) {
+            modalMessage.textContent = error.message;
         }
-
-        getNotes();
-
-    } catch (error) {
-        alert(error.message);
-    }
+    };
 }
+
+
 
 async function togglePin(id) {
     try {
+        const note = notes.find(n => n._id === id);
+        const wasPinned = note ? note.isPinned : false;
+
         const response = await fetch(`${API_URL}/${id}/pin`, {
             method: "PATCH"
         });
@@ -446,15 +677,33 @@ async function togglePin(id) {
             throw new Error("Unable to update pin");
         }
 
-        getNotes();
+        await getNotes();
+
+        if (wasPinned) {
+            showToast(
+                "Note Unpinned",
+                `"${note.title}" has been removed from pinned notes.`,
+                "info"
+            );
+        } else {
+            showToast(
+                "Note Pinned",
+                `"${note.title}" is now pinned for quick access.`,
+                "success"
+            );
+        }
 
     } catch (error) {
-        alert(error.message);
+        showToast("Error", error.message, "delete");
     }
 }
 
+
 async function toggleFavorite(id) {
     try {
+        const note = notes.find(n => n._id === id);
+        const wasFavorite = note ? note.isFavorite : false;
+
         const response = await fetch(`${API_URL}/${id}/favorite`, {
             method: "PATCH"
         });
@@ -463,14 +712,33 @@ async function toggleFavorite(id) {
             throw new Error("Unable to update favorite");
         }
 
-        getNotes();
+        await getNotes();
+
+        if (wasFavorite) {
+            showToast(
+                "Removed from Favorites",
+                `"${note.title}" has been removed from favorites.`,
+                "info"
+            );
+        } else {
+            showToast(
+                "Added to Favorites",
+                `"${note.title}" has been added to your favorites.`,
+                "success"
+            );
+        }
 
     } catch (error) {
-        alert(error.message);
+        showToast("Error", error.message, "delete");
     }
 }
+
+
 async function toggleArchive(id) {
     try {
+        const note = notes.find(n => n._id === id);
+        const wasArchived = note ? note.isArchived : false;
+
         const response = await fetch(`${API_URL}/${id}/archive`, {
             method: "PATCH"
         });
@@ -481,86 +749,208 @@ async function toggleArchive(id) {
 
         await getNotes();
 
+        if (wasArchived) {
+            showToast(
+                "Note Restored",
+                `"${note.title}" has been restored to your notes.`,
+                "info"
+            );
+        } else {
+            showToast(
+                "Note Archived",
+                `"${note.title}" has been moved to archive.`,
+                "warning"
+            );
+        }
+
     } catch (error) {
-        alert(error.message);
+        showToast("Error", error.message, "delete");
     }
 }
 
+
 searchInput.addEventListener("input", displayNotes);
 
-document.querySelectorAll(".nav-btn").forEach(button => {
+//Navigation buttons
+// NOTES NAVIGATION
+// NOTES NAVIGATION
+document.querySelectorAll(".nav-btn[data-filter]").forEach(button => {
     button.addEventListener("click", () => {
-        currentFilter = button.dataset.filter;
 
-        document.querySelector(".nav-btn.active")
-            ?.classList.remove("active");
+        document.getElementById("notesPage").classList.remove("hidden");
+        document.getElementById("remindersDashboard").classList.add("hidden");
 
+        document.getElementById("noteFormContainer").classList.add("hidden");
+
+        document.querySelectorAll(".nav-btn").forEach(btn => {
+            btn.classList.remove("active");
+        });
+
+        document.getElementById("remindersNav").classList.remove("active");
         button.classList.add("active");
 
-        sectionTitle.textContent = button.textContent;
+        currentFilter = button.dataset.filter;
+        sectionTitle.textContent = button.textContent.trim();
 
         displayNotes();
     });
 });
 
+
+// REMINDERS NAVIGATION
+document.getElementById("remindersNav").addEventListener("click", () => {
+
+    document.querySelectorAll(".nav-btn").forEach(btn => {
+        btn.classList.remove("active");
+    });
+
+    document.getElementById("remindersNav").classList.add("active");
+
+    document.getElementById("notesPage").classList.add("hidden");
+    document.getElementById("noteFormContainer").classList.add("hidden");
+
+    document.getElementById("remindersDashboard").classList.remove("hidden");
+
+    renderRemindersDashboard();
+});
+
 getNotes();
 loadCategories();
 loadFolders();
-addFolderBtn.addEventListener("click", async () => {
-    const name = prompt("Enter folder name:");
+addFolderBtn.addEventListener("click", () => {
+    const modal = document.getElementById("customModal");
+    const modalTitle = document.getElementById("modalTitle");
+    const modalMessage = document.getElementById("modalMessage");
+    const modalInput = document.getElementById("modalInput");
+    const modalCancelBtn = document.getElementById("modalCancelBtn");
+    const modalConfirmBtn = document.getElementById("modalConfirmBtn");
 
-    if (!name || !name.trim()) {
-        return;
-    }
+    modalTitle.textContent = "Create Folder";
+    modalMessage.textContent = "Give your folder a name.";
+    modalInput.value = "";
+    modalInput.placeholder = "e.g. College, Projects, Personal";
+    modalConfirmBtn.textContent = "Create Folder";
+    modalConfirmBtn.style.background = "";
+    modalInput.style.display = "";
+    modal.classList.remove("hidden");
+    modalInput.focus();
 
-    try {
-        const response = await fetch("/api/folders", {
-            method: "POST",
-            headers: {
-                "Content-Type": "application/json"
-            },
-            body: JSON.stringify({ name: name.trim() })
-        });
+    modalCancelBtn.onclick = () => {
+        modal.classList.add("hidden");
+    };
 
-        const data = await response.json();
+    modalConfirmBtn.onclick = async () => {
+        const name = modalInput.value.trim();
 
-        if (!response.ok) {
-            throw new Error(data.message || "Unable to create folder");
+        if (!name) {
+            modalMessage.textContent = "Please enter a folder name.";
+            modalInput.focus();
+            return;
         }
 
-        alert("Folder created successfully!");
-        await loadFolders();
+        try {
+            const response = await fetch("/api/folders", {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json"
+                },
+                body: JSON.stringify({ name })
+            });
 
-    } catch (error) {
-        alert(error.message);
-    }
+            const data = await response.json();
+
+            if (!response.ok) {
+                modalMessage.textContent = data.message || "Unable to create folder.";
+                return;
+            }
+
+            modal.classList.add("hidden");
+
+            await loadFolders();
+
+            showToast(
+                "Folder Created",
+                `${name} folder has been created successfully.`
+            );
+
+        } catch (error) {
+            modalMessage.textContent = error.message || "Something went wrong.";
+        }
+    };
+
+    modalInput.onkeydown = (event) => {
+        if (event.key === "Enter") {
+            event.preventDefault();
+            modalConfirmBtn.click();
+        }
+    };
 });
-addCategoryBtn.addEventListener("click", async () => {
-    const categoryName = prompt("Enter category name:");
+addCategoryBtn.addEventListener("click", () => {
+    const modal = document.getElementById("customModal");
+    const modalTitle = document.getElementById("modalTitle");
+    const modalMessage = document.getElementById("modalMessage");
+    const modalInput = document.getElementById("modalInput");
+    const modalCancelBtn = document.getElementById("modalCancelBtn");
+    const modalConfirmBtn = document.getElementById("modalConfirmBtn");
 
-    if (!categoryName || !categoryName.trim()) return;
+    modalTitle.textContent = "Create Category";
+    modalMessage.textContent = "Give your category a name.";
+    modalInput.value = "";
+    modalInput.placeholder = "e.g. Study, Work, Personal";
+    modalConfirmBtn.textContent = "Create Category";
+    modalConfirmBtn.style.background = "";
+  modalInput.style.display = "";
+  
+    modal.classList.remove("hidden");
+    modalInput.focus();
 
-    try {
-        const response = await fetch("/api/categories", {
-            method: "POST",
-            headers: {
-                "Content-Type": "application/json"
-            },
-            body: JSON.stringify({ name: categoryName.trim() })
-        });
+    modalCancelBtn.onclick = () => {
+        modal.classList.add("hidden");
+    };
 
-        const data = await response.json();
+    modalConfirmBtn.onclick = async () => {
+        const categoryName = modalInput.value.trim();
 
-        if (response.ok) {
-            alert("Category created successfully!");
-            await loadCategories();
-        } else {
-            alert(data.message || "Failed to create category");
+        if (!categoryName) {
+            modalMessage.textContent = "Please enter a category name.";
+            modalInput.focus();
+            return;
         }
-    } catch (error) {
-        alert("Error creating category");
-        console.log(error);
-    }
+
+        try {
+            const response = await fetch("/api/categories", {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json"
+                },
+                body: JSON.stringify({ name: categoryName })
+            });
+
+            const data = await response.json();
+
+            if (response.ok) {
+                modal.classList.add("hidden");
+                await loadCategories();
+
+                showToast(
+                    "Category Created",
+                    `${categoryName} category has been created successfully.`
+                );
+            } else {
+                modalMessage.textContent = data.message || "Failed to create category.";
+            }
+        } catch (error) {
+            modalMessage.textContent = "Something went wrong. Please try again.";
+            console.log(error);
+        }
+    };
+
+    modalInput.onkeydown = (event) => {
+        if (event.key === "Enter") {
+            event.preventDefault();
+            modalConfirmBtn.click();
+        }
+    };
 });
 categoriesToggle.addEventListener("click", () => {
     categorySection.classList.toggle("hidden");
@@ -633,4 +1023,424 @@ async function checkLogin() {
 }
 
 checkLogin();
+const customModal = document.getElementById("customModal");
 
+customModal.addEventListener("click", (event) => {
+    if (event.target === customModal) {
+        customModal.classList.add("hidden");
+    }
+});
+
+if (sessionStorage.getItem("loginSuccess")) {
+    showToast(
+        "Login Successful",
+        "Welcome back! You have logged in successfully."
+    );
+
+    sessionStorage.removeItem("loginSuccess");
+}
+
+reminderToggle.addEventListener("change", function () {
+    if (reminderToggle.checked) {
+        reminderFields.classList.remove("hidden");
+    } else {
+        reminderFields.classList.add("hidden");
+        reminderDate.value = "";
+        reminderTime.value = "";
+    }
+});
+
+//notification permission
+async function requestNotificationPermission() {
+    if (!("Notification" in window)) {
+        showToast(
+            "Not Supported",
+            "This browser does not support notifications.",
+            "warning"
+        );
+        return;
+    }
+
+    if (Notification.permission === "granted") {
+        notificationPermissionGranted = true;
+        return;
+    }
+
+    if (Notification.permission === "denied") {
+        showToast(
+            "Notifications Blocked",
+            "Please enable notifications from your browser settings.",
+            "warning"
+        );
+        return;
+    }
+
+    const permission = await Notification.requestPermission();
+
+    if (permission === "granted") {
+        notificationPermissionGranted = true;
+
+        showToast(
+            "Notifications Enabled",
+            "You can now receive note reminders.",
+            "success"
+        );
+    } else {
+        showToast(
+            "Notifications Disabled",
+            "You won't receive reminder notifications.",
+            "warning"
+        );
+    }
+}
+requestNotificationPermission();
+
+
+
+function checkReminders() {
+    if (!("Notification" in window) || Notification.permission !== "granted") {
+        return;
+    }
+
+    const now = new Date();
+
+    notes.forEach(note => {
+        if (
+            note.isReminderActive &&
+            note.reminderAt &&
+            new Date(note.reminderAt) <= now
+        ) {
+            const reminderKey = `reminder_${note._id}_${new Date(note.reminderAt).getTime()}`;
+
+            if (localStorage.getItem(reminderKey)) {
+                return;
+            }
+
+          showReminderNotification(note);
+            localStorage.setItem(reminderKey, "notified");
+        }
+    });
+}
+function showReminderNotification(note) {
+    currentReminderNoteId = note._id;
+
+    reminderNotificationMessage.textContent =
+        `It's time to revisit "${note.title}"`;
+
+    reminderNotification.classList.remove("hidden");
+}
+setInterval(checkReminders, 10000);
+document.getElementById("dismissReminderNotification")
+    .addEventListener("click", function () {
+        reminderNotification.classList.add("hidden");
+        currentReminderNoteId = null;
+    });
+
+
+document.getElementById("viewReminderNote")
+    .addEventListener("click", function () {
+        const note = notes.find(
+            note => note._id === currentReminderNoteId
+        );
+
+        if (note) {
+            editNote(note);
+        }
+
+        reminderNotification.classList.add("hidden");
+        currentReminderNoteId = null;
+    });
+
+    // REMINDERS DASHBOARD
+
+let currentReminderFilter = "all";
+
+
+
+function renderRemindersDashboard() {
+
+
+    const remindersList = document.getElementById("remindersList");
+    const now = new Date();
+
+    const reminderNotes = notes.filter(note =>
+        note.isReminderActive &&
+        note.reminderAt &&
+        !isNaN(new Date(note.reminderAt).getTime())
+    );
+
+    const upcomingReminders = reminderNotes.filter(note =>
+        new Date(note.reminderAt) >= now
+    );
+
+    const overdueReminders = reminderNotes.filter(note =>
+        new Date(note.reminderAt) < now
+    );
+
+    document.getElementById("upcomingReminderCount").textContent =
+        upcomingReminders.length;
+
+    document.getElementById("overdueReminderCount").textContent =
+        overdueReminders.length;
+
+    let filteredReminders = reminderNotes;
+
+    if (currentReminderFilter === "upcoming") {
+        filteredReminders = upcomingReminders;
+    }
+
+    if (currentReminderFilter === "overdue") {
+        filteredReminders = overdueReminders;
+    }
+
+    // SORT REMINDERS
+    filteredReminders.sort((a, b) =>
+        new Date(a.reminderAt) - new Date(b.reminderAt)
+    );
+
+    // EMPTY STATE
+    remindersList.innerHTML = "";
+
+    if (filteredReminders.length === 0) {
+
+        remindersList.innerHTML = `
+            <div class="reminders-empty">
+                <h3>No reminders found</h3>
+                <p>Your reminders will appear here.</p>
+            </div>
+        `;
+
+        return;
+    }
+
+    // DISPLAY REMINDER CARDS
+    filteredReminders.forEach(note => {
+
+        const reminderDate = new Date(note.reminderAt);
+        const isOverdue = reminderDate < now;
+
+        const reminderCard = document.createElement("div");
+        reminderCard.className = "reminder-dashboard-card";
+
+        reminderCard.innerHTML = `
+            <div class="reminder-card-content">
+
+                <div class="reminder-card-top">
+
+                    <span class="reminder-status ${isOverdue ? "overdue" : "upcoming"}">
+                        ${isOverdue ? "Overdue" : "Upcoming"}
+                    </span>
+
+                    <span class="reminder-date">
+                        ${reminderDate.toLocaleDateString()}
+                    </span>
+
+                </div>
+
+                <h3>${note.title || "Untitled Note"}</h3>
+
+                <p class="reminder-description">
+                    ${note.description || "No description"}
+                </p>
+
+                <div class="reminder-card-bottom">
+
+                    <span class="reminder-time">
+                        ${reminderDate.toLocaleTimeString([], {
+                            hour: "2-digit",
+                            minute: "2-digit"
+                        })}
+                    </span>
+
+                    <div class="reminder-actions">
+
+                        <button class="reminder-complete-btn">
+                            Complete
+                        </button>
+
+                        <button class="reminder-delete-btn">
+                            Delete
+                        </button>
+
+                        <button class="reminder-view-btn">
+                            View Note
+                        </button>
+
+                    </div>
+
+                </div>
+
+            </div>
+        `;
+
+        // VIEW NOTE
+        reminderCard.querySelector(".reminder-view-btn")
+            .addEventListener("click", () => {
+
+                document.getElementById("remindersDashboard")
+                    .classList.add("hidden");
+
+                document.getElementById("notesPage")
+                    .classList.remove("hidden");
+
+                document.getElementById("remindersNav")
+                    .classList.remove("active");
+
+                editNote(note);
+            });
+
+        // COMPLETE REMINDER
+       
+reminderCard.querySelector(".reminder-complete-btn")
+    .addEventListener("click", () => {
+
+        showReminderConfirm(
+            "Complete Reminder?",
+            "This reminder will be marked as completed.",
+            "Complete",
+            async () => {
+
+                try {
+                    const response = await fetch(`/api/notes/${note._id}`, {
+                        method: "PUT",
+                        headers: {
+                            "Content-Type": "application/json"
+                        },
+                        body: JSON.stringify({
+                            isReminderActive: false,
+                            reminderAt: null
+                        })
+                    });
+
+                    const result = await response.json();
+
+                    if (!response.ok) {
+                        throw new Error(result.message || "Unable to complete reminder");
+                    }
+
+                    await getNotes();
+                    renderRemindersDashboard();
+
+                } catch (error) {
+                    console.error(error);
+                    alert(error.message);
+                }
+            }
+        );
+    });
+
+
+        // DELETE REMINDER ONLY
+        
+reminderCard.querySelector(".reminder-delete-btn")
+    .addEventListener("click", () => {
+
+        showReminderConfirm(
+            "Delete Reminder?",
+            "Are you sure you want to remove this reminder? Your note will not be deleted.",
+            "Delete",
+            async () => {
+
+                try {
+                    const response = await fetch(`/api/notes/${note._id}`, {
+                        method: "PUT",
+                        headers: {
+                            "Content-Type": "application/json"
+                        },
+                        body: JSON.stringify({
+                            isReminderActive: false,
+                            reminderAt: null
+                        })
+                    });
+
+                    const result = await response.json();
+
+                    if (!response.ok) {
+                        throw new Error(result.message || "Unable to delete reminder");
+                    }
+
+                    await getNotes();
+                    renderRemindersDashboard();
+
+                } catch (error) {
+                    console.error(error);
+                    alert(error.message);
+                }
+            }
+        );
+    });
+
+
+        remindersList.appendChild(reminderCard);
+
+    });
+}
+let reminderConfirmCallback = null;
+
+function showReminderConfirm(title, message, buttonText, callback) {
+
+    document.getElementById("reminderConfirmTitle").textContent = title;
+    document.getElementById("reminderConfirmMessage").textContent = message;
+    document.getElementById("confirmReminderAction").textContent = buttonText;
+
+    reminderConfirmCallback = callback;
+
+    document.getElementById("reminderConfirmModal")
+        .classList.remove("hidden");
+}
+
+function closeReminderConfirm() {
+
+    document.getElementById("reminderConfirmModal")
+        .classList.add("hidden");
+
+    reminderConfirmCallback = null;
+}
+
+document.getElementById("cancelReminderAction")
+    .addEventListener("click", closeReminderConfirm);
+
+document.getElementById("confirmReminderAction")
+    .addEventListener("click", async () => {
+
+        if (reminderConfirmCallback) {
+            const callback = reminderConfirmCallback;
+            closeReminderConfirm();
+            await callback();
+        }
+    });
+
+function updateHomeReminderCount() {
+
+    const reminderCount = document.getElementById("reminderCount");
+
+    if (!reminderCount) return;
+
+    const activeReminders = notes.filter(note =>
+        note.isReminderActive &&
+        note.reminderAt &&
+        !isNaN(new Date(note.reminderAt).getTime())
+    );
+
+    reminderCount.textContent = activeReminders.length;
+}
+
+
+// REMINDER FILTERS
+
+document.querySelectorAll("[data-reminder-filter]").forEach(button => {
+
+    button.addEventListener("click", () => {
+
+        document.querySelectorAll("[data-reminder-filter]").forEach(btn => {
+            btn.classList.remove("active");
+        });
+
+        button.classList.add("active");
+
+        currentReminderFilter = button.dataset.reminderFilter;
+
+        renderRemindersDashboard();
+    });
+
+});

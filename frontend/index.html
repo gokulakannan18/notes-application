@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -9,69 +10,73 @@
 <body>
 
     <div class="container">
+
+        <!-- SIDEBAR -->
         <aside class="sidebar">
             <h2>MyNotes</h2>
+
             <nav>
-    <button class="nav-btn active" data-filter="all">All Notes</button>
-    <button class="nav-btn" data-filter="favorite">Favorites</button>
-    <button class="nav-btn" data-filter="pinned">Pinned</button>
-     <button class="nav-btn" data-filter="archived">Archived</button>
-     
-<div class="sidebar-section">
+                <button class="nav-btn active" data-filter="all">All Notes</button>
+                <button class="nav-btn" data-filter="favorite">Favorites</button>
+                <button class="nav-btn" data-filter="pinned">Pinned</button>
+                <button class="nav-btn" data-filter="archived">Archived</button>
 
-    <h4 class="sidebar-toggle" id="categoriesToggle">
-        Categories <span>▸</span>
-    </h4>
+                <button class="reminders-nav-btn" id="remindersNav">
+                    <span class="reminders-nav-label">Reminders</span>
+                    <span class="reminder-count" id="reminderCount">0</span>
+                </button>
 
-    <div id="categorySection" class="sidebar-content hidden">
-        <div id="categoryFilters"></div>
-        <button id="addCategoryBtn" class="nav-btn">+ Add Category</button>
-    </div>
+                <!-- CATEGORIES -->
+                <div class="sidebar-section">
+                    <h4 class="sidebar-toggle" id="categoriesToggle">
+                        Categories <span>▸</span>
+                    </h4>
 
-</div>
+                    <div id="categorySection" class="sidebar-content hidden">
+                        <div id="categoryFilters"></div>
+                        <button id="addCategoryBtn" class="nav-btn">+ Add Category</button>
+                    </div>
+                </div>
 
-<div class="sidebar-section">
+                <!-- FOLDERS -->
+                <div class="sidebar-section">
+                    <h4 class="sidebar-toggle" id="foldersToggle">
+                        Folders <span>▸</span>
+                    </h4>
 
-    <h4 class="sidebar-toggle" id="foldersToggle">
-        Folders <span>▸</span>
-    </h4>
-
-    <div id="folderSection" class="sidebar-content hidden">
-        <div id="folderFilters"></div>
-        <button id="addFolderBtn" class="nav-btn">+ Create Folder</button>
-    </div>
-
-</div>
-
-   
-</nav>
+                    <div id="folderSection" class="sidebar-content hidden">
+                        <div id="folderFilters"></div>
+                        <button id="addFolderBtn" class="nav-btn">+ Create Folder</button>
+                    </div>
+                </div>
+            </nav>
         </aside>
 
+        <!-- MAIN CONTENT -->
         <main class="main-content">
 
-            
-<header class="header">
-    <div>
-        <h1>My Notes</h1>
-        <p>Organize your thoughts and ideas</p>
-    </div>
+            <!-- GLOBAL HEADER -->
+            <header class="header">
+                <div>
+                    <h1>My Notes</h1>
+                    <p>Organize your thoughts and ideas</p>
+                </div>
 
-     
-<div class="header-buttons">
-    <button id="themeBtn" class="theme-btn">Dark Mode</button>
+                <div class="header-buttons">
+                    <button id="themeBtn" class="theme-btn">Dark Mode</button>
 
-    <button id="addNoteBtn" class="add-btn">
-        + Add Note
-    </button>
+                    <button id="addNoteBtn" class="add-btn">
+                        + Add Note
+                    </button>
 
-    <button id="logoutBtn" class="logout-btn">
-        Logout
-    </button>
-</div>
+                    <button id="logoutBtn" class="logout-btn">
+                        Logout
+                    </button>
+                </div>
+            </header>
 
-</header>
-
-   <div class="search-container">
+            <!-- SEARCH -->
+            <div class="search-container">
                 <input
                     type="text"
                     id="searchInput"
@@ -79,9 +84,12 @@
                 >
             </div>
 
+            <!-- NOTE FORM -->
             <div id="noteFormContainer" class="note-form-container hidden">
                 <form id="noteForm">
+
                     <h2 id="formTitle">Create Note</h2>
+
                     <input
                         type="text"
                         id="noteTitle"
@@ -96,32 +104,190 @@
                     ></textarea>
 
                     <select id="noteCategory">
-                     <option value="">Select Category</option>
+                        <option value="">Select Category</option>
                     </select>
-                  <select id="noteFolder">
-                <option value="">No Folder</option>
-                 </select>
-                 <input
-    type="text"
-    id="noteTags"
-    placeholder="Tags (comma separated, e.g. Java, DSA, Interview)"
->
+
+                    <select id="noteFolder">
+                        <option value="">No Folder</option>
+                    </select>
+
+                    <input
+                        type="text"
+                        id="noteTags"
+                        placeholder="Tags (comma separated, e.g. Java, DSA, Interview)"
+                    >
+
+                    <!-- REMINDER FORM -->
+                    <div class="reminder-section">
+                        <div class="reminder-header">
+                            <div class="reminder-title">
+                                <i class="fa-regular fa-bell"></i>
+                                <span>Set Reminder</span>
+                            </div>
+
+                            <label class="reminder-toggle">
+                                <input type="checkbox" id="reminderToggle">
+                                <span class="reminder-slider"></span>
+                            </label>
+                        </div>
+
+                        <div id="reminderFields" class="reminder-fields hidden">
+                            <div class="reminder-input-group">
+                                <label for="reminderDate">Reminder Date</label>
+                                <input type="date" id="reminderDate">
+                            </div>
+
+                            <div class="reminder-input-group">
+                                <label for="reminderTime">Reminder Time</label>
+                                <input type="time" id="reminderTime">
+                            </div>
+
+                            <p class="reminder-hint">
+                                <i class="fa-regular fa-clock"></i>
+                                Get notified when it's time to revisit this note.
+                            </p>
+                        </div>
+                    </div>
+
+                    <!-- FORM BUTTONS -->
                     <div class="form-buttons">
                         <button type="submit" id="saveBtn">Save Note</button>
                         <button type="button" id="cancelBtn">Cancel</button>
                     </div>
 
                 </form>
-
-            </div>
-            <div class="notes-header">
-                <h2 id="sectionTitle">All Notes</h2>
-                <p id="noteCount">0 Notes</p>
             </div>
 
-            <div id="notesContainer" class="notes-container"></div>
+            <!-- NOTES PAGE -->
+            <div id="notesPage">
+
+                <div class="notes-header">
+                    <h2 id="sectionTitle">All Notes</h2>
+                    <p id="noteCount">0 Notes</p>
+                </div>
+
+                <div id="notesContainer" class="notes-container"></div>
+
+            </div>
+
+            <!-- REMINDERS PAGE -->
+           <div id="remindersDashboard" class="hidden">
+
+    <div class="reminders-dashboard-header">
+        <h2>Reminders</h2>
+        <p>Keep track of the things you need to do.</p>
+    </div>
+
+    <div class="reminders-summary">
+
+        <div class="reminder-summary-card upcoming-card">
+            <h3>Upcoming Reminders</h3>
+            <div class="summary-count" id="upcomingReminderCount">0</div>
+        </div>
+
+        <div class="reminder-summary-card overdue-card">
+            <h3>Overdue Reminders</h3>
+            <div class="summary-count" id="overdueReminderCount">0</div>
+        </div>
+
+    </div>
+
+    <!-- FILTERS -->
+    <div class="reminder-filters">
+
+        <button class="reminder-filter-btn active" data-reminder-filter="all">All</button>
+
+        <button class="reminder-filter-btn" data-reminder-filter="upcoming">Upcoming</button>
+
+        <button class="reminder-filter-btn" data-reminder-filter="overdue">Overdue</button>
+
+    </div>
+
+    <div id="remindersList"></div>
+
+</div>
+
         </main>
     </div>
+
+    <!-- CUSTOM MODAL -->
+    <div id="customModal" class="modal-overlay hidden">
+        <div class="modal-box">
+
+            <div class="delete-modal-icon">
+                <i class="fa-solid fa-trash"></i>
+            </div>
+
+            <h2 id="modalTitle">Create Category</h2>
+
+            <p id="modalMessage">Enter a name to continue.</p>
+
+            <input type="text" id="modalInput" placeholder="Enter name...">
+
+            <div class="modal-buttons">
+                <button id="modalCancelBtn" type="button">Cancel</button>
+                <button id="modalConfirmBtn" type="button">Create</button>
+            </div>
+
+        </div>
+    </div>
+
+    <!-- REMINDER NOTIFICATION -->
+    <div id="reminderNotification" class="reminder-notification hidden">
+        <div class="reminder-notification-icon">
+            <i class="fa-solid fa-bell"></i>
+        </div>
+
+        <div class="reminder-notification-content">
+            <div class="reminder-notification-header">
+                <h3>Reminder</h3>
+                <button id="dismissReminderNotification" type="button">&times;</button>
+            </div>
+
+            <p id="reminderNotificationMessage">
+                You have a note to revisit.
+            </p>
+
+            <button id="viewReminderNote" type="button">
+                View Note
+            </button>
+        </div>
+    </div>
+
+<!-- REMINDER CONFIRMATION MODAL -->
+<div id="reminderConfirmModal" class="reminder-confirm-overlay hidden">
+
+    <div class="reminder-confirm-box">
+
+        <div class="reminder-confirm-icon" id="reminderConfirmIcon">
+            <i class="fa-solid fa-bell"></i>
+        </div>
+
+        <h3 id="reminderConfirmTitle">Complete Reminder?</h3>
+
+        <p id="reminderConfirmMessage">
+            Are you sure you want to complete this reminder?
+        </p>
+
+        <div class="reminder-confirm-actions">
+            <button type="button" id="cancelReminderAction">
+                Cancel
+            </button>
+
+            <button type="button" id="confirmReminderAction">
+                Confirm
+            </button>
+        </div>
+
+    </div>
+
+</div>
+
+
+    <!-- TOAST -->
+    <div id="toastContainer"></div>
+
     <script src="js/script.js"></script>
+
 </body>
 </html>

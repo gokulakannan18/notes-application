@@ -1,6 +1,42 @@
 const loginForm = document.getElementById("loginForm");
 const registerForm = document.getElementById("registerForm");
 const authMessage = document.getElementById("authMessage");
+function showToast(title, message, type = "success") {
+    const toastContainer = document.getElementById("toastContainer");
+
+    const toast = document.createElement("div");
+    toast.className = `toast toast-${type}`;
+
+    let icon = "✓";
+
+    if (type === "delete") {
+        icon = "🗑";
+    } else if (type === "error") {
+        icon = "✕";
+    }
+
+    toast.innerHTML = `
+        <div class="toast-icon">${icon}</div>
+        <div class="toast-content">
+            <div class="toast-title">${title}</div>
+            <div class="toast-message">${message}</div>
+        </div>
+        <button class="toast-close">&times;</button>
+        <div class="toast-progress"></div>
+    `;
+
+    toastContainer.appendChild(toast);
+
+    toast.querySelector(".toast-close").addEventListener("click", () => {
+        toast.classList.add("hide");
+        setTimeout(() => toast.remove(), 300);
+    });
+
+    setTimeout(() => {
+        toast.classList.add("hide");
+        setTimeout(() => toast.remove(), 300);
+    }, 3000);
+}
 if (registerForm) {
     registerForm.addEventListener("submit", async (e) => {
         e.preventDefault();
@@ -20,12 +56,13 @@ if (registerForm) {
 
             authMessage.textContent = data.message;
 
-            if (response.ok) {
-                registerForm.reset();
-                setTimeout(() => {
-                    window.location.href = "login.html";
-                }, 1000);
-            }
+          if (response.ok) {
+    registerForm.reset();
+
+    sessionStorage.setItem("registerSuccess", "true");
+
+    window.location.href = "login.html";
+}
         } catch (error) {
             authMessage.textContent = "Something went wrong. Please try again.";
         }
@@ -53,6 +90,7 @@ if (loginForm) {
 
             if (response.ok) {
                 loginForm.reset();
+                sessionStorage.setItem("loginSuccess", "true");
                 window.location.href = "index.html";
             }
         } catch (error) {
@@ -138,4 +176,14 @@ if (googleLoginBtn) {
     googleLoginBtn.addEventListener("click", () => {
         window.location.href = "/api/auth/google";
     });
+}
+
+
+if (sessionStorage.getItem("registerSuccess")) {
+    showToast(
+        "Registration Successful",
+        "Your account has been created successfully. Please log in."
+    );
+
+    sessionStorage.removeItem("registerSuccess");
 }
