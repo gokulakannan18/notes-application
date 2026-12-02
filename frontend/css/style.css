@@ -1760,6 +1760,15 @@ body.dark-mode #categoryFilters .nav-btn.active {
     color: #dc2626;
 }
 
+.reminder-status.completed {
+    background: #dcfce7;
+    color: #15803d;
+}
+
+.completed-reminder-card {
+    opacity: 0.85;
+}
+
 .reminder-date {
     color: #888;
     font-size: 12px;
@@ -2015,5 +2024,528 @@ body.dark-mode #categoryFilters .nav-btn.active {
 @media (max-width: 480px) {
     .reminder-confirm-box {
         padding: 23px 18px;
+    }
+}
+.checklist-section {
+    margin: 15px 0;
+    padding: 18px;
+    border: 1px solid #e5e7eb;
+    border-radius: 14px;
+    background: #f9fafb;
+}
+
+.checklist-section-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 10px;
+}
+
+.checklist-section-title {
+    font-size: 15px;
+    font-weight: 600;
+    color: #374151;
+}
+
+.checklist-count-badge {
+    font-size: 12px;
+    font-weight: 600;
+    color: #6366f1;
+    background: #eef2ff;
+    padding: 4px 10px;
+    border-radius: 20px;
+}
+
+.checklist-progress-bar {
+    width: 100%;
+    height: 7px;
+    background: #e5e7eb;
+    border-radius: 999px;
+    overflow: hidden;
+    margin-bottom: 12px;
+}
+
+.checklist-progress-fill {
+    height: 100%;
+    width: 0%;
+    background: #6750d8;
+    border-radius: 999px;
+    transition: width 0.25s ease;
+}
+
+.checklist-input-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 12px;
+    flex-wrap: wrap;
+}
+
+.checklist-input-row input[type="text"] {
+    flex: 1 1 180px;
+    min-width: 0;
+    width: auto;
+    margin-bottom: 0;
+    padding: 10px 12px;
+}
+
+.checklist-input-row .checklist-date-input,
+.checklist-item .checklist-edit-date {
+    width: auto;
+    margin-bottom: 0;
+    padding: 7px 10px;
+    font-size: 13px;
+    border: 1px solid #d1d5db;
+    border-radius: 6px;
+    flex-shrink: 0;
+}
+
+.checklist-input-row button {
+    padding: 10px 16px;
+    border: none;
+    border-radius: 7px;
+    background: #6750d8;
+    color: white;
+    cursor: pointer;
+    font-size: 14px;
+    white-space: nowrap;
+}
+
+.checklist-input-row button:hover {
+    background: #5140b5;
+}
+
+.checklist-items {
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.checklist-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 8px 10px;
+    background: #ffffff;
+    border: 1px solid #e5e7eb;
+    border-radius: 8px;
+    min-width: 0;
+}
+
+.checklist-item:has(.checklist-edit-input) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.checklist-item .checklist-checkbox {
+    width: 16px;
+    height: 16px;
+    margin: 3px 0 0;
+    padding: 0;
+    cursor: pointer;
+    accent-color: #6750d8;
+    flex-shrink: 0;
+}
+
+.checklist-text {
+    flex: 1 1 0;
+    min-width: 0;
+    font-size: 14px;
+    line-height: 1.45;
+    color: #25243a;
+    overflow-wrap: break-word;
+}
+
+.checklist-text.completed {
+    text-decoration: line-through;
+    color: #9ca3af;
+}
+
+.checklist-due-badge {
+    font-size: 11px;
+    font-weight: 600;
+    color: #15803d;
+    background: #dcfce7;
+    padding: 2px 7px;
+    border-radius: 12px;
+    white-space: nowrap;
+    flex-shrink: 0;
+    margin-top: 2px;
+}
+
+.checklist-item-actions {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+}
+
+.checklist-edit-btn,
+.checklist-save-btn,
+.checklist-cancel-btn,
+.checklist-delete-btn {
+    border: none;
+    border-radius: 5px;
+    cursor: pointer;
+    font-size: 12px;
+    padding: 4px 8px;
+    line-height: 1.2;
+    white-space: nowrap;
+}
+
+.checklist-edit-btn {
+    background: #f0eff7;
+    color: #5140b5;
+}
+
+.checklist-save-btn {
+    background: #6750d8;
+    color: white;
+}
+
+.checklist-cancel-btn {
+    background: #e5e7eb;
+    color: #374151;
+}
+
+.checklist-delete-btn {
+    background: transparent;
+    color: #ef4444;
+    font-size: 16px;
+    padding: 3px 7px;
+}
+
+.checklist-delete-btn:hover {
+    background: #fee2e2;
+}
+
+.checklist-item .checklist-edit-input {
+    flex: 1 1 140px;
+    min-width: 0;
+    width: auto;
+    margin-bottom: 0;
+    padding: 6px 9px;
+    font-size: 13px;
+    border: 1px solid #6366f1;
+    border-radius: 6px;
+}
+
+/* Checklist inside Note Cards */
+.note-checklist {
+    margin-top: 12px;
+    padding: 10px;
+    background: #f9fafb;
+    border: 1px solid #eceef2;
+    border-radius: 10px;
+}
+
+.note-checklist .checklist-item {
+    display: grid;
+    grid-template-columns: 16px minmax(0, 1fr) auto;
+    column-gap: 8px;
+    row-gap: 6px;
+    padding: 8px;
+}
+
+.note-checklist .checklist-item:has(.checklist-edit-input) {
+    display: flex;
+}
+
+.note-checklist .checklist-checkbox {
+    grid-column: 1;
+    grid-row: 1;
+    margin-top: 2px;
+}
+
+.note-checklist .checklist-text {
+    grid-column: 2 / 4;
+    grid-row: 1;
+    font-size: 13px;
+    line-height: 1.4;
+}
+
+.note-checklist .checklist-due-badge {
+    grid-column: 2;
+    grid-row: 2;
+    justify-self: start;
+    align-self: center;
+    margin-top: 0;
+}
+
+.note-checklist .checklist-item-actions {
+    grid-column: 3;
+    grid-row: 2;
+    justify-self: end;
+    align-self: center;
+}
+
+.note-checklist .checklist-edit-btn {
+    padding: 3px 7px;
+    font-size: 11px;
+}
+
+.note-checklist .checklist-delete-btn {
+    padding: 2px 6px;
+    font-size: 15px;
+}
+
+.note-checklist-header {
+    display: flex;
+    justify-content: space-between;
+    font-size: 12px;
+    font-weight: 600;
+    color: #6366f1;
+    margin-bottom: 6px;
+}
+
+.note-checklist .checklist-progress-bar {
+    height: 6px;
+    margin-bottom: 8px;
+}
+
+.card-task-add {
+    display: flex;
+    gap: 6px;
+    margin-top: 8px;
+    flex-wrap: wrap;
+}
+
+.card-task-add input[type="text"] {
+    flex: 1;
+    min-width: 110px;
+    padding: 7px 10px;
+    border: 1px solid #d1d5db;
+    border-radius: 6px;
+    font-size: 13px;
+    outline: none;
+}
+
+.card-task-date {
+    padding: 6px 8px;
+    border: 1px solid #d1d5db;
+    border-radius: 6px;
+    font-size: 12px;
+    outline: none;
+}
+
+.card-task-add button {
+    padding: 6px 11px;
+    border: none;
+    border-radius: 6px;
+    background: #6750d8;
+    color: white;
+    cursor: pointer;
+    font-weight: 600;
+}
+
+/* Daily tasks dashboard */
+
+#dailyTasksDashboard {
+    margin-top: 10px;
+}
+
+.daily-tasks-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 16px;
+    flex-wrap: wrap;
+    margin-bottom: 20px;
+}
+
+.daily-tasks-header h2 {
+    font-size: 26px;
+    margin-bottom: 6px;
+}
+
+.daily-tasks-header p {
+    color: #888;
+    font-size: 14px;
+}
+
+.daily-date-controls {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.daily-date-controls input {
+    padding: 9px 12px;
+    border: 1px solid #d1d5db;
+    border-radius: 8px;
+    font-size: 14px;
+}
+
+.daily-today-btn {
+    padding: 9px 14px;
+    border: none;
+    border-radius: 8px;
+    background: #eeeaff;
+    color: #6750d8;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.daily-progress-card,
+.daily-note-card {
+    background: white;
+    border: 1px solid #e5e7eb;
+    border-radius: 14px;
+    padding: 18px 20px;
+}
+
+.daily-progress-card {
+    margin-bottom: 18px;
+}
+
+.daily-progress-info {
+    display: flex;
+    justify-content: space-between;
+    font-size: 14px;
+    font-weight: 600;
+    margin-bottom: 10px;
+}
+
+.daily-progress-card .checklist-progress-bar {
+    margin-bottom: 0;
+    height: 9px;
+}
+
+.daily-tasks-list {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+.daily-note-card-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 12px;
+}
+
+.daily-note-card-header h3 {
+    font-size: 17px;
+    margin-bottom: 4px;
+}
+
+.daily-note-count {
+    font-size: 12px;
+    color: #6366f1;
+    font-weight: 600;
+}
+
+/* Dark mode support for checklists and daily tasks */
+body.dark-mode .checklist-section,
+body.dark-mode .note-checklist,
+body.dark-mode .daily-progress-card,
+body.dark-mode .daily-note-card {
+    background: #1e1e1e;
+    border-color: #333;
+}
+
+body.dark-mode .checklist-item {
+    background: #252525;
+    border-color: #383838;
+}
+
+body.dark-mode .checklist-section-title,
+body.dark-mode .checklist-text {
+    color: #f5f5f5;
+}
+
+body.dark-mode .checklist-text.completed {
+    color: #777;
+}
+
+body.dark-mode .checklist-progress-bar {
+    background: #333;
+}
+
+body.dark-mode .checklist-edit-btn {
+    background: #333;
+    color: #c7d2fe;
+}
+
+body.dark-mode .checklist-cancel-btn {
+    background: #3a3a3a;
+    color: #e5e7eb;
+}
+
+body.dark-mode .checklist-due-badge {
+    background: #14532d;
+    color: #bbf7d0;
+}
+
+@media (max-width: 600px) {
+    .checklist-section,
+    .daily-note-card {
+        padding: 14px;
+    }
+
+    .checklist-input-row {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .checklist-input-row input[type="text"],
+    .checklist-input-row .checklist-date-input,
+    .checklist-input-row button {
+        width: 100%;
+    }
+
+    .checklist-item {
+        display: grid;
+        grid-template-columns: 16px minmax(0, 1fr) auto;
+        column-gap: 8px;
+        row-gap: 6px;
+        padding: 8px;
+    }
+
+    .checklist-item .checklist-checkbox {
+        grid-column: 1;
+        grid-row: 1;
+        margin-top: 2px;
+    }
+
+    .checklist-text {
+        grid-column: 2 / 4;
+        grid-row: 1;
+    }
+
+    .checklist-due-badge {
+        grid-column: 2;
+        grid-row: 2;
+        justify-self: start;
+        align-self: center;
+        margin-top: 0;
+        font-size: 10px;
+        padding: 2px 6px;
+    }
+
+    .checklist-item-actions {
+        grid-column: 3;
+        grid-row: 2;
+        justify-self: end;
+        align-self: center;
+    }
+
+    .card-task-add input[type="text"] {
+        flex: 1 1 100%;
+    }
+
+    .card-task-date {
+        flex: 1;
+    }
+
+    .daily-tasks-header,
+    .daily-note-card-header {
+        flex-wrap: wrap;
+        align-items: flex-start;
     }
 }

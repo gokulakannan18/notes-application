@@ -29,11 +29,298 @@ const reminderDate = document.getElementById("reminderDate");
 const reminderTime = document.getElementById("reminderTime");
 const reminderNotification = document.getElementById("reminderNotification");
 const reminderNotificationMessage = document.getElementById("reminderNotificationMessage");
+const newTaskInput = document.getElementById("newTaskInput");
+const newTaskDate = document.getElementById("newTaskDate");
+const addTaskBtn = document.getElementById("addTaskBtn");
+const formChecklistItems = document.getElementById("formChecklistItems");
+const formChecklistCount = document.getElementById("formChecklistCount");
+const formChecklistProgress = document.getElementById("formChecklistProgress");
+const dailyTasksNav = document.getElementById("dailyTasksNav");
+const dailyTaskCount = document.getElementById("dailyTaskCount");
+const dailyTasksDashboard = document.getElementById("dailyTasksDashboard");
+const dailyDatePicker = document.getElementById("dailyDatePicker");
+const dailyTodayBtn = document.getElementById("dailyTodayBtn");
+const dailyTasksList = document.getElementById("dailyTasksList");
+const dailyProgressText = document.getElementById("dailyProgressText");
+const dailyProgressPercent = document.getElementById("dailyProgressPercent");
+const dailyProgressBar = document.getElementById("dailyProgressBar");
+
 let notes = [];
 let folders = [];
 let editingId = null;
 let currentReminderNoteId = null;
 let currentFilter = "all";
+let formChecklist = [];
+
+function getTodayDateString() {
+    const now = new Date();
+    const year = now.getFullYear();
+    const month = String(now.getMonth() + 1).padStart(2, "0");
+    const day = String(now.getDate()).padStart(2, "0");
+    return `${year}-${month}-${day}`;
+}
+
+function getChecklistStats(checklist = []) {
+    const total = checklist.length;
+    const completed = checklist.filter(item => item.completed).length;
+    const percent = total === 0 ? 0 : Math.round((completed / total) * 100);
+    return { total, completed, percent };
+}
+
+function showNotesPage() {
+    document.getElementById("notesPage").classList.remove("hidden");
+    document.getElementById("remindersDashboard").classList.add("hidden");
+    dailyTasksDashboard.classList.add("hidden");
+    document.getElementById("remindersNav").classList.remove("active");
+    dailyTasksNav.classList.remove("active");
+}
+
+function syncUpdatedNote(updatedNote) {
+    const index = notes.findIndex(n => n._id === updatedNote._id);
+
+    if (index !== -1) {
+        notes[index] = updatedNote;
+    } else {
+        notes.unshift(updatedNote);
+    }
+
+    if (editingId === updatedNote._id) {
+        formChecklist = (updatedNote.checklist || []).map(item => ({ ...item }));
+        renderFormChecklist();
+    }
+
+    displayNotes();
+    updateDailyTaskCount();
+
+    if (!dailyTasksDashboard.classList.contains("hidden")) {
+        renderDailyTasksDashboard();
+    }
+}
+
+async function addTaskToNote(noteId, text, dueDate = "") {
+    const response = await fetch(`${API_URL}/${noteId}/checklist`, {
+        method: "POST",
+        headers: {
+            "Content-Type": "application/json"
+        },
+        body: JSON.stringify({ text, dueDate })
+    });
+
+    const data = await response.json();
+
+    if (!response.ok) {
+        throw new Error(data.message || "Unable to add task");
+    }
+
+    syncUpdatedNote(data);
+    return data;
+}
+
+async function updateTaskInNote(noteId, taskId, updates) {
+    const response = await fetch(`${API_URL}/${noteId}/checklist/${taskId}`, {
+        method: "PATCH",
+        headers: {
+            "Content-Type": "application/json"
+        },
+        body: JSON.stringify(updates)
+    });
+
+    const data = await response.json();
+
+    if (!response.ok) {
+        throw new Error(data.message || "Unable to update task");
+    }
+
+    syncUpdatedNote(data);
+    return data;
+}
+
+async function deleteTaskFromNote(noteId, taskId) {
+    const response = await fetch(`${API_URL}/${noteId}/checklist/${taskId}`, {
+        method: "DELETE"
+    });
+
+    const data = await response.json();
+
+    if (!response.ok) {
+        throw new Error(data.message || "Unable to delete task");
+    }
+
+    syncUpdatedNote(data);
+    return data;
+}
+
+function createChecklistItemElement(item, handlers) {
+    const li = document.createElement("li");
+    li.className = "checklist-item";
+
+    const checkbox = document.createElement("input");
+    checkbox.type = "checkbox";
+    checkbox.className = "checklist-checkbox";
+    checkbox.checked = Boolean(item.completed);
+    checkbox.disabled = Boolean(handlers.readOnly);
+
+    const textSpan = document.createElement("span");
+    textSpan.className = "checklist-text" + (item.completed ? " completed" : "");
+    textSpan.textContent = item.text;
+
+    li.append(checkbox, textSpan);
+
+    if (item.dueDate) {
+        const dueBadge = document.createElement("span");
+        dueBadge.className = "checklist-due-badge";
+        dueBadge.textContent = item.dueDate === getTodayDateString() ? "Today" : item.dueDate;
+        li.appendChild(dueBadge);
+    }
+
+    if (!handlers.readOnly) {
+        checkbox.addEventListener("change", () => handlers.onToggle(checkbox.checked));
+
+        const actions = document.createElement("div");
+        actions.className = "checklist-item-actions";
+
+        const editBtn = document.createElement("button");
+        editBtn.type = "button";
+        editBtn.className = "checklist-edit-btn";
+        editBtn.textContent = "Edit";
+
+        const deleteBtn = document.createElement("button");
+        deleteBtn.type = "button";
+        deleteBtn.className = "checklist-delete-btn";
+        deleteBtn.textContent = "×";
+        deleteBtn.title = "Delete task";
+
+        editBtn.addEventListener("click", () => {
+            const editInput = document.createElement("input");
+            editInput.type = "text";
+            editInput.className = "checklist-edit-input";
+            editInput.value = item.text;
+
+            const editDateInput = document.createElement("input");
+            editDateInput.type = "date";
+            editDateInput.className = "checklist-edit-date";
+            editDateInput.value = item.dueDate || "";
+
+            const saveBtn = document.createElement("button");
+            saveBtn.type = "button";
+            saveBtn.className = "checklist-save-btn";
+            saveBtn.textContent = "Save";
+
+            const cancelEditBtn = document.createElement("button");
+            cancelEditBtn.type = "button";
+            cancelEditBtn.className = "checklist-cancel-btn";
+            cancelEditBtn.textContent = "Cancel";
+
+            li.innerHTML = "";
+            li.append(editInput, editDateInput, saveBtn, cancelEditBtn);
+            editInput.focus();
+
+            const saveChanges = async () => {
+                const updatedText = editInput.value.trim();
+
+                if (!updatedText) {
+                    showToast("Task Required", "Task text cannot be empty.", "warning");
+                    editInput.focus();
+                    return;
+                }
+
+                await handlers.onEdit({
+                    text: updatedText,
+                    dueDate: editDateInput.value
+                });
+            };
+
+            saveBtn.addEventListener("click", saveChanges);
+            cancelEditBtn.addEventListener("click", () => {
+                if (handlers.onCancel) {
+                    handlers.onCancel();
+                } else {
+                    displayNotes();
+                }
+            });
+
+            editInput.addEventListener("keydown", (event) => {
+                if (event.key === "Enter") {
+                    event.preventDefault();
+                    saveChanges();
+                } else if (event.key === "Escape") {
+                    if (handlers.onCancel) {
+                        handlers.onCancel();
+                    } else {
+                        displayNotes();
+                    }
+                }
+            });
+        });
+
+        deleteBtn.addEventListener("click", () => handlers.onDelete());
+
+        actions.append(editBtn, deleteBtn);
+        li.appendChild(actions);
+    }
+
+    return li;
+}
+
+function getSavedTaskHandlers(noteId, taskId, onCancel, readOnly = false) {
+    return {
+        readOnly,
+        onToggle: async (completed) => {
+            try {
+                await updateTaskInNote(noteId, taskId, { completed });
+            } catch (error) {
+                showToast("Error", error.message, "error");
+            }
+        },
+        onEdit: async ({ text, dueDate }) => {
+            try {
+                await updateTaskInNote(noteId, taskId, { text, dueDate });
+            } catch (error) {
+                showToast("Error", error.message, "error");
+            }
+        },
+        onDelete: async () => {
+            try {
+                await deleteTaskFromNote(noteId, taskId);
+            } catch (error) {
+                showToast("Error", error.message, "error");
+            }
+        },
+        onCancel
+    };
+}
+
+function renderFormChecklist() {
+    const stats = getChecklistStats(formChecklist);
+    formChecklistCount.textContent = `${stats.completed} / ${stats.total} completed`;
+    formChecklistProgress.style.width = `${stats.percent}%`;
+
+    formChecklistItems.innerHTML = "";
+
+    formChecklist.forEach((item, index) => {
+        const handlers = (editingId && item._id)
+            ? getSavedTaskHandlers(editingId, item._id, renderFormChecklist)
+            : {
+                onToggle: (completed) => {
+                    formChecklist[index].completed = completed;
+                    renderFormChecklist();
+                },
+                onEdit: ({ text, dueDate }) => {
+                    formChecklist[index].text = text;
+                    formChecklist[index].dueDate = dueDate;
+                    renderFormChecklist();
+                },
+                onDelete: () => {
+                    formChecklist.splice(index, 1);
+                    renderFormChecklist();
+                },
+                onCancel: renderFormChecklist
+            };
+
+        const li = createChecklistItemElement(item, handlers);
+        formChecklistItems.appendChild(li);
+    });
+}
 
 function setReminderMinimum() {
     const now = new Date();
@@ -120,6 +407,7 @@ async function loadCategories() {
             button.dataset.filter = category.name;
 
             button.addEventListener("click", () => {
+                showNotesPage();
                 currentFilter = category.name;
 
                 document.querySelector(".nav-btn.active")
@@ -239,6 +527,7 @@ folders.forEach(folder => {
             button.dataset.filter = "folder-" + folder._id;
 
             button.addEventListener("click", () => {
+                showNotesPage();
                 currentFilter = "folder-" + folder._id;
 
                 document.querySelector(".nav-btn.active")
@@ -335,6 +624,11 @@ async function getNotes() {
 
         displayNotes();
         updateHomeReminderCount();
+        updateDailyTaskCount();
+
+        if (!dailyTasksDashboard.classList.contains("hidden")) {
+            renderDailyTasksDashboard();
+        }
 
     } catch (error) {
         console.log(error);
@@ -350,9 +644,10 @@ function displayNotes() {
     let filteredNotes = notes.filter(note => {
     return (
         note.title.toLowerCase().includes(searchText) ||
-        note.description.toLowerCase().includes(searchText) ||
+        (note.description || "").toLowerCase().includes(searchText) ||
         (note.category || "").toLowerCase().includes(searchText) ||
-        (note.tags || []).some(tag => tag.toLowerCase().includes(searchText))
+        (note.tags || []).some(tag => tag.toLowerCase().includes(searchText)) ||
+        (note.checklist || []).some(item => item.text.toLowerCase().includes(searchText))
     );
 });
 
@@ -400,9 +695,6 @@ function displayNotes() {
         const title = document.createElement("h3");
         title.textContent = note.title;
 
-        const description = document.createElement("p");
-        description.textContent = note.description;
-
         const category = document.createElement("span");
         category.className = "note-category";
         category.textContent = note.category;
@@ -414,7 +706,101 @@ if (folderName) {
     folderLabel.textContent = "📁 " + folderName;
     content.appendChild(folderLabel);
 }
-content.append(title, description, category);
+
+content.appendChild(title);
+
+if (note.description) {
+    const description = document.createElement("p");
+    description.textContent = note.description;
+    content.appendChild(description);
+}
+
+// Display checklist inside note card
+if (note.checklist && note.checklist.length > 0) {
+    const checklistBox = document.createElement("div");
+    checklistBox.className = "note-checklist";
+
+    const stats = getChecklistStats(note.checklist);
+
+    const checklistHeader = document.createElement("div");
+    checklistHeader.className = "note-checklist-header";
+
+    const countText = document.createElement("span");
+    countText.textContent = `${stats.completed}/${stats.total} tasks`;
+
+    const percentText = document.createElement("span");
+    percentText.textContent = `${stats.percent}%`;
+
+    checklistHeader.append(countText, percentText);
+
+    const progressBar = document.createElement("div");
+    progressBar.className = "checklist-progress-bar";
+
+    const progressFill = document.createElement("div");
+    progressFill.className = "checklist-progress-fill";
+    progressFill.style.width = `${stats.percent}%`;
+    progressBar.appendChild(progressFill);
+
+    const listEl = document.createElement("ul");
+    listEl.className = "checklist-items";
+
+    note.checklist.forEach(item => {
+        const li = createChecklistItemElement(
+            item,
+            getSavedTaskHandlers(note._id, item._id, displayNotes, note.isArchived)
+        );
+
+        listEl.appendChild(li);
+    });
+
+    checklistBox.append(checklistHeader, progressBar, listEl);
+
+    if (!note.isArchived) {
+        const quickAddRow = document.createElement("div");
+        quickAddRow.className = "card-task-add";
+
+        const quickInput = document.createElement("input");
+        quickInput.type = "text";
+        quickInput.placeholder = "Add task...";
+
+        const quickDateInput = document.createElement("input");
+        quickDateInput.type = "date";
+        quickDateInput.className = "card-task-date";
+        quickDateInput.value = getTodayDateString();
+        quickDateInput.title = "Assign task to a day (optional)";
+
+        const quickAddBtn = document.createElement("button");
+        quickAddBtn.type = "button";
+        quickAddBtn.textContent = "+";
+        quickAddBtn.title = "Add task";
+
+        const handleCardAdd = async () => {
+            const text = quickInput.value.trim();
+            if (!text) return;
+
+            try {
+                await addTaskToNote(note._id, text, quickDateInput.value);
+            } catch (error) {
+                showToast("Error", error.message, "error");
+            }
+        };
+
+        quickAddBtn.addEventListener("click", handleCardAdd);
+        quickInput.addEventListener("keydown", (event) => {
+            if (event.key === "Enter") {
+                event.preventDefault();
+                handleCardAdd();
+            }
+        });
+
+        quickAddRow.append(quickInput, quickDateInput, quickAddBtn);
+        checklistBox.appendChild(quickAddRow);
+    }
+
+    content.appendChild(checklistBox);
+}
+
+content.appendChild(category);
 
 // Display tags
 if (note.tags && note.tags.length > 0) {
@@ -458,7 +844,17 @@ archiveBtn.addEventListener("click", () => toggleArchive(note._id));
 if (note.isArchived) {
     actions.append(deleteBtn, archiveBtn);
 } else {
-    actions.append(editBtn, deleteBtn, pinBtn, favoriteBtn, archiveBtn);
+    if (!note.checklist || note.checklist.length === 0) {
+        const checklistBtn = document.createElement("button");
+        checklistBtn.textContent = "+ Checklist";
+        checklistBtn.addEventListener("click", () => {
+            editNote(note);
+            newTaskInput.focus();
+        });
+        actions.append(editBtn, checklistBtn, deleteBtn, pinBtn, favoriteBtn, archiveBtn);
+    } else {
+        actions.append(editBtn, deleteBtn, pinBtn, favoriteBtn, archiveBtn);
+    }
 }
 
         card.append(content, actions);
@@ -467,8 +863,13 @@ if (note.isArchived) {
 }
 
 addNoteBtn.addEventListener("click", () => {
+    showNotesPage();
     editingId = null;
     noteForm.reset();
+    formChecklist = [];
+    renderFormChecklist();
+    newTaskDate.value = getTodayDateString();
+    reminderFields.classList.add("hidden");
     formTitle.textContent = "Create Note";
     noteFormContainer.classList.remove("hidden");
 });
@@ -476,7 +877,44 @@ addNoteBtn.addEventListener("click", () => {
 cancelBtn.addEventListener("click", () => {
     noteFormContainer.classList.add("hidden");
     noteForm.reset();
+    formChecklist = [];
+    renderFormChecklist();
+    newTaskDate.value = getTodayDateString();
+    reminderFields.classList.add("hidden");
     editingId = null;
+});
+
+async function handleAddFormTask() {
+    const text = newTaskInput.value.trim();
+    const dueDate = newTaskDate.value || "";
+
+    if (!text) {
+        return;
+    }
+
+    if (editingId) {
+        try {
+            await addTaskToNote(editingId, text, dueDate);
+            newTaskInput.value = "";
+            newTaskInput.focus();
+        } catch (error) {
+            showToast("Error", error.message, "error");
+        }
+    } else {
+        formChecklist.push({ text, completed: false, dueDate });
+        newTaskInput.value = "";
+        newTaskInput.focus();
+        renderFormChecklist();
+    }
+}
+
+addTaskBtn.addEventListener("click", handleAddFormTask);
+
+newTaskInput.addEventListener("keydown", (event) => {
+    if (event.key === "Enter") {
+        event.preventDefault();
+        handleAddFormTask();
+    }
 });
 
 noteForm.addEventListener("submit", async (e) => {
@@ -519,12 +957,18 @@ reminderAt: reminderToggle.checked
     ? new Date(`${reminderDate.value}T${reminderTime.value}`).toISOString()
     : null,
 
-isReminderActive: reminderToggle.checked
+isReminderActive: reminderToggle.checked,
+checklist: formChecklist.map(item => ({
+    ...(item._id ? { _id: item._id } : {}),
+    text: item.text,
+    completed: Boolean(item.completed),
+    dueDate: item.dueDate || ""
+}))
 
 };
 
-    if (!noteData.title || !noteData.description) {
-        alert("Please enter both title and description");
+    if (!noteData.title || (!noteData.description && noteData.checklist.length === 0)) {
+        alert("Please enter a title and either a description or at least one task");
         return;
     }
 
@@ -560,6 +1004,10 @@ isReminderActive: reminderToggle.checked
 }
 
 noteForm.reset();
+formChecklist = [];
+renderFormChecklist();
+newTaskDate.value = getTodayDateString();
+reminderFields.classList.add("hidden");
 noteFormContainer.classList.add("hidden");
 editingId = null;
 
@@ -583,6 +1031,9 @@ function editNote(note) {
     noteCategory.value = note.category;
     noteFolder.value = note.folder || "";
     noteTags.value = (note.tags || []).join(", ");
+    formChecklist = (note.checklist || []).map(item => ({ ...item }));
+    renderFormChecklist();
+    newTaskDate.value = getTodayDateString();
     // Load existing reminder
 if (note.isReminderActive && note.reminderAt) {
     const reminder = new Date(note.reminderAt);
@@ -661,18 +1112,13 @@ async function deleteNote(id) {
         }
     };
 }
-
-
-
 async function togglePin(id) {
     try {
         const note = notes.find(n => n._id === id);
         const wasPinned = note ? note.isPinned : false;
-
         const response = await fetch(`${API_URL}/${id}/pin`, {
             method: "PATCH"
         });
-
         if (!response.ok) {
             throw new Error("Unable to update pin");
         }
@@ -777,8 +1223,7 @@ searchInput.addEventListener("input", displayNotes);
 document.querySelectorAll(".nav-btn[data-filter]").forEach(button => {
     button.addEventListener("click", () => {
 
-        document.getElementById("notesPage").classList.remove("hidden");
-        document.getElementById("remindersDashboard").classList.add("hidden");
+        showNotesPage();
 
         document.getElementById("noteFormContainer").classList.add("hidden");
 
@@ -786,7 +1231,6 @@ document.querySelectorAll(".nav-btn[data-filter]").forEach(button => {
             btn.classList.remove("active");
         });
 
-        document.getElementById("remindersNav").classList.remove("active");
         button.classList.add("active");
 
         currentFilter = button.dataset.filter;
@@ -804,14 +1248,38 @@ document.getElementById("remindersNav").addEventListener("click", () => {
         btn.classList.remove("active");
     });
 
+    dailyTasksNav.classList.remove("active");
     document.getElementById("remindersNav").classList.add("active");
 
     document.getElementById("notesPage").classList.add("hidden");
     document.getElementById("noteFormContainer").classList.add("hidden");
+    dailyTasksDashboard.classList.add("hidden");
 
     document.getElementById("remindersDashboard").classList.remove("hidden");
 
     renderRemindersDashboard();
+});
+
+// DAILY TASKS NAVIGATION
+dailyTasksNav.addEventListener("click", () => {
+    document.querySelectorAll(".nav-btn").forEach(btn => {
+        btn.classList.remove("active");
+    });
+
+    document.getElementById("remindersNav").classList.remove("active");
+    dailyTasksNav.classList.add("active");
+
+    document.getElementById("notesPage").classList.add("hidden");
+    document.getElementById("noteFormContainer").classList.add("hidden");
+    document.getElementById("remindersDashboard").classList.add("hidden");
+
+    dailyTasksDashboard.classList.remove("hidden");
+
+    if (!dailyDatePicker.value) {
+        dailyDatePicker.value = getTodayDateString();
+    }
+
+    renderDailyTasksDashboard();
 });
 
 getNotes();
@@ -1095,8 +1563,6 @@ async function requestNotificationPermission() {
 }
 requestNotificationPermission();
 
-
-
 function checkReminders() {
     if (!("Notification" in window) || Notification.permission !== "granted") {
         return;
@@ -1144,6 +1610,7 @@ document.getElementById("viewReminderNote")
         );
 
         if (note) {
+            showNotesPage();
             editNote(note);
         }
 
@@ -1151,29 +1618,29 @@ document.getElementById("viewReminderNote")
         currentReminderNoteId = null;
     });
 
-    // REMINDERS DASHBOARD
-
 let currentReminderFilter = "all";
-
-
-
 function renderRemindersDashboard() {
-
-
     const remindersList = document.getElementById("remindersList");
     const now = new Date();
 
-    const reminderNotes = notes.filter(note =>
+    const activeReminders = notes.filter(note =>
         note.isReminderActive &&
         note.reminderAt &&
         !isNaN(new Date(note.reminderAt).getTime())
     );
 
-    const upcomingReminders = reminderNotes.filter(note =>
+    const completedReminders = notes.filter(note =>
+        !note.isReminderActive &&
+        note.isReminderCompleted &&
+        note.reminderAt &&
+        !isNaN(new Date(note.reminderAt).getTime())
+    );
+
+    const upcomingReminders = activeReminders.filter(note =>
         new Date(note.reminderAt) >= now
     );
 
-    const overdueReminders = reminderNotes.filter(note =>
+    const overdueReminders = activeReminders.filter(note =>
         new Date(note.reminderAt) < now
     );
 
@@ -1183,26 +1650,29 @@ function renderRemindersDashboard() {
     document.getElementById("overdueReminderCount").textContent =
         overdueReminders.length;
 
-    let filteredReminders = reminderNotes;
+    let filteredReminders = [...activeReminders, ...completedReminders];
 
     if (currentReminderFilter === "upcoming") {
         filteredReminders = upcomingReminders;
-    }
-
-    if (currentReminderFilter === "overdue") {
+    } else if (currentReminderFilter === "overdue") {
         filteredReminders = overdueReminders;
+    } else if (currentReminderFilter === "completed") {
+        filteredReminders = completedReminders;
     }
+    filteredReminders.sort((a, b) => {
+        const aCompleted = !a.isReminderActive && a.isReminderCompleted;
+        const bCompleted = !b.isReminderActive && b.isReminderCompleted;
 
-    // SORT REMINDERS
-    filteredReminders.sort((a, b) =>
-        new Date(a.reminderAt) - new Date(b.reminderAt)
-    );
+        if (aCompleted !== bCompleted) {
+            return Number(aCompleted) - Number(bCompleted);
+        }
 
-    // EMPTY STATE
+        return new Date(a.reminderAt) - new Date(b.reminderAt);
+    });
+
     remindersList.innerHTML = "";
 
     if (filteredReminders.length === 0) {
-
         remindersList.innerHTML = `
             <div class="reminders-empty">
                 <h3>No reminders found</h3>
@@ -1213,22 +1683,24 @@ function renderRemindersDashboard() {
         return;
     }
 
-    // DISPLAY REMINDER CARDS
     filteredReminders.forEach(note => {
 
         const reminderDate = new Date(note.reminderAt);
-        const isOverdue = reminderDate < now;
+        const isCompleted = !note.isReminderActive && note.isReminderCompleted;
+        const isOverdue = !isCompleted && reminderDate < now;
+        const statusClass = isCompleted ? "completed" : (isOverdue ? "overdue" : "upcoming");
+        const statusLabel = isCompleted ? "Completed" : (isOverdue ? "Overdue" : "Upcoming");
 
         const reminderCard = document.createElement("div");
-        reminderCard.className = "reminder-dashboard-card";
+        reminderCard.className = "reminder-dashboard-card" + (isCompleted ? " completed-reminder-card" : "");
 
         reminderCard.innerHTML = `
             <div class="reminder-card-content">
 
                 <div class="reminder-card-top">
 
-                    <span class="reminder-status ${isOverdue ? "overdue" : "upcoming"}">
-                        ${isOverdue ? "Overdue" : "Upcoming"}
+                    <span class="reminder-status ${statusClass}">
+                        ${statusLabel}
                     </span>
 
                     <span class="reminder-date">
@@ -1254,9 +1726,7 @@ function renderRemindersDashboard() {
 
                     <div class="reminder-actions">
 
-                        <button class="reminder-complete-btn">
-                            Complete
-                        </button>
+                        ${isCompleted ? "" : '<button class="reminder-complete-btn">Complete</button>'}
 
                         <button class="reminder-delete-btn">
                             Delete
@@ -1272,72 +1742,57 @@ function renderRemindersDashboard() {
 
             </div>
         `;
-
-        // VIEW NOTE
         reminderCard.querySelector(".reminder-view-btn")
             .addEventListener("click", () => {
 
-                document.getElementById("remindersDashboard")
-                    .classList.add("hidden");
-
-                document.getElementById("notesPage")
-                    .classList.remove("hidden");
-
-                document.getElementById("remindersNav")
-                    .classList.remove("active");
-
+                showNotesPage();
                 editNote(note);
             });
 
-        // COMPLETE REMINDER
-       
-reminderCard.querySelector(".reminder-complete-btn")
-    .addEventListener("click", () => {
+        const completeBtn = reminderCard.querySelector(".reminder-complete-btn");
+        if (completeBtn) {
+            completeBtn.addEventListener("click", () => {
+                showReminderConfirm(
+                    "Complete Reminder?",
+                    "This reminder will be moved to Completed.",
+                    "Complete",
+                    async () => {
 
-        showReminderConfirm(
-            "Complete Reminder?",
-            "This reminder will be marked as completed.",
-            "Complete",
-            async () => {
+                        try {
+                            const response = await fetch(`/api/notes/${note._id}`, {
+                                method: "PUT",
+                                headers: {
+                                    "Content-Type": "application/json"
+                                },
+                                body: JSON.stringify({
+                                    isReminderActive: false,
+                                    isReminderCompleted: true
+                                })
+                            });
 
-                try {
-                    const response = await fetch(`/api/notes/${note._id}`, {
-                        method: "PUT",
-                        headers: {
-                            "Content-Type": "application/json"
-                        },
-                        body: JSON.stringify({
-                            isReminderActive: false,
-                            reminderAt: null
-                        })
-                    });
+                            const result = await response.json();
 
-                    const result = await response.json();
+                            if (!response.ok) {
+                                throw new Error(result.message || "Unable to complete reminder");
+                            }
 
-                    if (!response.ok) {
-                        throw new Error(result.message || "Unable to complete reminder");
+                            await getNotes();
+                            renderRemindersDashboard();
+
+                        } catch (error) {
+                            console.error(error);
+                            alert(error.message);
+                        }
                     }
-
-                    await getNotes();
-                    renderRemindersDashboard();
-
-                } catch (error) {
-                    console.error(error);
-                    alert(error.message);
-                }
-            }
-        );
-    });
-
-
-        // DELETE REMINDER ONLY
-        
+                );
+            });
+        }
 reminderCard.querySelector(".reminder-delete-btn")
     .addEventListener("click", () => {
 
         showReminderConfirm(
             "Delete Reminder?",
-            "Are you sure you want to remove this reminder? Your note will not be deleted.",
+            "Are you sure you want to permanently remove this reminder? Your note will not be deleted.",
             "Delete",
             async () => {
 
@@ -1349,6 +1804,7 @@ reminderCard.querySelector(".reminder-delete-btn")
                         },
                         body: JSON.stringify({
                             isReminderActive: false,
+                            isReminderCompleted: false,
                             reminderAt: null
                         })
                     });
@@ -1369,8 +1825,6 @@ reminderCard.querySelector(".reminder-delete-btn")
             }
         );
     });
-
-
         remindersList.appendChild(reminderCard);
 
     });
@@ -1426,8 +1880,6 @@ function updateHomeReminderCount() {
 }
 
 
-// REMINDER FILTERS
-
 document.querySelectorAll("[data-reminder-filter]").forEach(button => {
 
     button.addEventListener("click", () => {
@@ -1443,4 +1895,110 @@ document.querySelectorAll("[data-reminder-filter]").forEach(button => {
         renderRemindersDashboard();
     });
 
+});
+
+// Daily tasks dashboard
+function updateDailyTaskCount() {
+    if (!dailyTaskCount) return;
+
+    const today = getTodayDateString();
+    const todayTasks = [];
+
+    notes.forEach(note => {
+        if (note.isArchived || !note.checklist) return;
+        note.checklist.forEach(item => {
+            if (item.dueDate === today) {
+                todayTasks.push(item);
+            }
+        });
+    });
+
+    const stats = getChecklistStats(todayTasks);
+    dailyTaskCount.textContent = `${stats.completed}/${stats.total}`;
+}
+
+function renderDailyTasksDashboard() {
+    const selectedDate = dailyDatePicker.value || getTodayDateString();
+    dailyDatePicker.value = selectedDate;
+
+    const dailyGroups = [];
+    const allTasks = [];
+
+    notes.forEach(note => {
+        if (note.isArchived || !note.checklist) return;
+
+        const tasksForDay = note.checklist.filter(item => item.dueDate === selectedDate);
+        if (tasksForDay.length > 0) {
+            dailyGroups.push({ note, tasks: tasksForDay });
+            allTasks.push(...tasksForDay);
+        }
+    });
+
+    const stats = getChecklistStats(allTasks);
+
+    dailyProgressText.textContent = `${stats.completed} / ${stats.total} tasks completed`;
+    dailyProgressPercent.textContent = `${stats.percent}%`;
+    dailyProgressBar.style.width = `${stats.percent}%`;
+
+    dailyTasksList.innerHTML = "";
+
+    if (dailyGroups.length === 0) {
+        dailyTasksList.innerHTML = `
+            <div class="reminders-empty">
+                <h3>No tasks scheduled for ${selectedDate}</h3>
+                <p>Add tasks inside any note and assign them to ${selectedDate} to see them here.</p>
+            </div>
+        `;
+        return;
+    }
+    dailyGroups.forEach(({ note, tasks }) => {
+        const noteStats = getChecklistStats(tasks);
+        const card = document.createElement("div");
+        card.className = "daily-note-card";
+
+        const header = document.createElement("div");
+        header.className = "daily-note-card-header";
+
+        const titleWrap = document.createElement("div");
+        const titleEl = document.createElement("h3");
+        titleEl.textContent = note.title;
+        const countEl = document.createElement("span");
+        countEl.className = "daily-note-count";
+        countEl.textContent = `${noteStats.completed}/${noteStats.total} completed (${noteStats.percent}%)`;
+        titleWrap.append(titleEl, countEl);
+
+        const openBtn = document.createElement("button");
+        openBtn.type = "button";
+        openBtn.className = "reminder-view-btn";
+        openBtn.textContent = "Edit Note";
+        openBtn.addEventListener("click", () => {
+            showNotesPage();
+            editNote(note);
+        });
+        header.append(titleWrap, openBtn);
+        const progressBar = document.createElement("div");
+        progressBar.className = "checklist-progress-bar";
+        const progressFill = document.createElement("div");
+        progressFill.className = "checklist-progress-fill";
+        progressFill.style.width = `${noteStats.percent}%`;
+        progressBar.appendChild(progressFill);
+
+        const listEl = document.createElement("ul");
+        listEl.className = "checklist-items";
+
+        tasks.forEach(item => {
+            const li = createChecklistItemElement(
+                item,
+                getSavedTaskHandlers(note._id, item._id, renderDailyTasksDashboard)
+            );
+            listEl.appendChild(li);
+        });
+        card.append(header, progressBar, listEl);
+        dailyTasksList.appendChild(card);
+    });
+}
+dailyDatePicker.addEventListener("change", renderDailyTasksDashboard);
+dailyTodayBtn.addEventListener("click", () => {
+    dailyDatePicker.value = getTodayDateString();
+    renderDailyTasksDashboard();
 });

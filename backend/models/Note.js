@@ -1,6 +1,21 @@
 
 const mongoose = require("mongoose");
 
+const checklistItemSchema = new mongoose.Schema({
+    text: {
+        type: String,
+        required: true,
+        trim: true
+    },
+    completed: {
+        type: Boolean,
+        default: false
+    },
+    dueDate: {
+        type: String,
+        default: ""
+    }
+});
 const noteSchema = new mongoose.Schema({
     title: {
         type: String,
@@ -8,7 +23,7 @@ const noteSchema = new mongoose.Schema({
     },
     description: {
         type: String,
-        required: true
+        default: ""
     },
     category: {
         type: String,
@@ -42,6 +57,28 @@ const noteSchema = new mongoose.Schema({
     isReminderActive: {
         type: Boolean,
         default: false
+    },
+    isReminderCompleted: {
+        type: Boolean,
+        default: false
+    },
+    reminderEmailSent: {
+        type: Boolean,
+        default: false
+    },
+    user: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "User",
+        default: null
+    },
+    reminderUser: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "User",
+        default: null
+    },
+    checklist: {
+        type: [checklistItemSchema],
+        default: []
     }
 }, {
     timestamps: true

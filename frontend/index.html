@@ -10,35 +10,34 @@
 <body>
 
     <div class="container">
-
-        <!-- SIDEBAR -->
+  <!-- Sidebar -->
         <aside class="sidebar">
             <h2>MyNotes</h2>
-
             <nav>
                 <button class="nav-btn active" data-filter="all">All Notes</button>
                 <button class="nav-btn" data-filter="favorite">Favorites</button>
                 <button class="nav-btn" data-filter="pinned">Pinned</button>
                 <button class="nav-btn" data-filter="archived">Archived</button>
-
                 <button class="reminders-nav-btn" id="remindersNav">
                     <span class="reminders-nav-label">Reminders</span>
                     <span class="reminder-count" id="reminderCount">0</span>
                 </button>
+                <button class="reminders-nav-btn" id="dailyTasksNav">
+                    <span class="reminders-nav-label">Daily Tasks</span>
+                    <span class="reminder-count" id="dailyTaskCount">0/0</span>
+                </button>
 
-                <!-- CATEGORIES -->
+                <!-- Categories -->
                 <div class="sidebar-section">
                     <h4 class="sidebar-toggle" id="categoriesToggle">
                         Categories <span>▸</span>
-                    </h4>
-
-                    <div id="categorySection" class="sidebar-content hidden">
+                    </h4> <div id="categorySection" class="sidebar-content hidden">
                         <div id="categoryFilters"></div>
                         <button id="addCategoryBtn" class="nav-btn">+ Add Category</button>
                     </div>
                 </div>
 
-                <!-- FOLDERS -->
+                <!-- Folders-->
                 <div class="sidebar-section">
                     <h4 class="sidebar-toggle" id="foldersToggle">
                         Folders <span>▸</span>
@@ -52,30 +51,21 @@
             </nav>
         </aside>
 
-        <!-- MAIN CONTENT -->
         <main class="main-content">
-
-            <!-- GLOBAL HEADER -->
             <header class="header">
                 <div>
                     <h1>My Notes</h1>
                     <p>Organize your thoughts and ideas</p>
                 </div>
-
                 <div class="header-buttons">
-                    <button id="themeBtn" class="theme-btn">Dark Mode</button>
-
+              <button id="themeBtn" class="theme-btn">Dark Mode</button>
                     <button id="addNoteBtn" class="add-btn">
-                        + Add Note
-                    </button>
-
-                    <button id="logoutBtn" class="logout-btn">
-                        Logout
+                        + Add Note </button>
+                    <button id="logoutBtn" class="logout-btn">    Logout
                     </button>
                 </div>
             </header>
 
-            <!-- SEARCH -->
             <div class="search-container">
                 <input
                     type="text"
@@ -84,23 +74,16 @@
                 >
             </div>
 
-            <!-- NOTE FORM -->
+            <!-- Note form -->
             <div id="noteFormContainer" class="note-form-container hidden">
                 <form id="noteForm">
-
                     <h2 id="formTitle">Create Note</h2>
-
                     <input
-                        type="text"
-                        id="noteTitle"
-                        placeholder="Enter note title"
-                        required
+                        type="text" id="noteTitle" placeholder="Enter note title" required
                     >
-
                     <textarea
                         id="noteDescription"
-                        placeholder="Write your note here..."
-                        required
+                        placeholder="Write your note here... (optional if adding tasks)"
                     ></textarea>
 
                     <select id="noteCategory">
@@ -108,35 +91,27 @@
                     </select>
 
                     <select id="noteFolder">
-                        <option value="">No Folder</option>
-                    </select>
+                        <option value="">No Folder</option> </select>
 
                     <input
-                        type="text"
-                        id="noteTags"
-                        placeholder="Tags (comma separated, e.g. Java, DSA, Interview)"
+                        type="text" id="noteTags" placeholder="Tags (comma separated, e.g. Java, DSA, Interview)"
                     >
-
-                    <!-- REMINDER FORM -->
+                    <!-- Reminder form-->
                     <div class="reminder-section">
                         <div class="reminder-header">
                             <div class="reminder-title">
                                 <i class="fa-regular fa-bell"></i>
                                 <span>Set Reminder</span>
                             </div>
-
                             <label class="reminder-toggle">
-                                <input type="checkbox" id="reminderToggle">
-                                <span class="reminder-slider"></span>
+                                <input type="checkbox" id="reminderToggle"> <span class="reminder-slider"></span>
                             </label>
                         </div>
 
                         <div id="reminderFields" class="reminder-fields hidden">
                             <div class="reminder-input-group">
-                                <label for="reminderDate">Reminder Date</label>
-                                <input type="date" id="reminderDate">
+                                <label for="reminderDate">Reminder Date</label> <input type="date" id="reminderDate">
                             </div>
-
                             <div class="reminder-input-group">
                                 <label for="reminderTime">Reminder Time</label>
                                 <input type="time" id="reminderTime">
@@ -148,8 +123,28 @@
                             </p>
                         </div>
                     </div>
+  <!-- Checklist -->
+                    <div class="checklist-section">
+                        <div class="checklist-section-header"> <span class="checklist-section-title">To-Do List / Checklist</span>
+                            <span id="formChecklistCount" class="checklist-count-badge">0 / 0 completed</span>
+                        </div>
+                        <div class="checklist-progress-bar">
+                            <div id="formChecklistProgress" class="checklist-progress-fill"></div>
+                        </div>
+                        <div class="checklist-input-row">
+                            <input
+                                type="text" id="newTaskInput" placeholder="Add a task and press Enter..."
+                            >
+                            <input
+                                type="date"  id="newTaskDate"  class="checklist-date-input"
+                                title="Assign task to a day (optional)"
+                            >
+                            <button type="button" id="addTaskBtn">+ Add Task</button>
+                        </div>
 
-                    <!-- FORM BUTTONS -->
+                        <ul id="formChecklistItems" class="checklist-items"></ul>
+                    </div>
+
                     <div class="form-buttons">
                         <button type="submit" id="saveBtn">Save Note</button>
                         <button type="button" id="cancelBtn">Cancel</button>
@@ -158,19 +153,15 @@
                 </form>
             </div>
 
-            <!-- NOTES PAGE -->
+      <!-- Notes page -->
             <div id="notesPage">
-
                 <div class="notes-header">
                     <h2 id="sectionTitle">All Notes</h2>
                     <p id="noteCount">0 Notes</p>
                 </div>
-
                 <div id="notesContainer" class="notes-container"></div>
 
             </div>
-
-            <!-- REMINDERS PAGE -->
            <div id="remindersDashboard" class="hidden">
 
     <div class="reminders-dashboard-header">
@@ -192,38 +183,50 @@
 
     </div>
 
-    <!-- FILTERS -->
+    <!-- filders -->
     <div class="reminder-filters">
-
         <button class="reminder-filter-btn active" data-reminder-filter="all">All</button>
-
         <button class="reminder-filter-btn" data-reminder-filter="upcoming">Upcoming</button>
-
         <button class="reminder-filter-btn" data-reminder-filter="overdue">Overdue</button>
-
+        <button class="reminder-filter-btn" data-reminder-filter="completed">Completed</button>
     </div>
-
     <div id="remindersList"></div>
-
 </div>
+            <!-- Daily task -->
+            <div id="dailyTasksDashboard" class="hidden">
+                <div class="daily-tasks-header">
+                    <div>
+                        <h2>Daily Tasks</h2>
+                        <p id="dailyTasksSubtitle">Tasks assigned to the selected day appear here automatically.</p>
+                    </div>
+                    <div class="daily-date-controls">
+                        <input type="date" id="dailyDatePicker">
+                        <button type="button" id="dailyTodayBtn" class="daily-today-btn">Today</button>
+                    </div>
+                </div>
+                <div class="daily-progress-card">
+                    <div class="daily-progress-info">
+                        <span id="dailyProgressText">0 / 0 tasks completed</span>
+                        <span id="dailyProgressPercent">0%</span>
+                    </div>
+                    <div class="checklist-progress-bar">
+                        <div id="dailyProgressBar" class="checklist-progress-fill"></div>
+                    </div>
+                </div>
+
+                <div id="dailyTasksList" class="daily-tasks-list"></div>
+            </div>
 
         </main>
     </div>
-
-    <!-- CUSTOM MODAL -->
+    <!-- Custom model -->
     <div id="customModal" class="modal-overlay hidden">
         <div class="modal-box">
-
             <div class="delete-modal-icon">
                 <i class="fa-solid fa-trash"></i>
             </div>
-
-            <h2 id="modalTitle">Create Category</h2>
-
-            <p id="modalMessage">Enter a name to continue.</p>
-
+            <h2 id="modalTitle">Create Category</h2>  <p id="modalMessage">Enter a name to continue.</p>
             <input type="text" id="modalInput" placeholder="Enter name...">
-
             <div class="modal-buttons">
                 <button id="modalCancelBtn" type="button">Cancel</button>
                 <button id="modalConfirmBtn" type="button">Create</button>
@@ -231,8 +234,6 @@
 
         </div>
     </div>
-
-    <!-- REMINDER NOTIFICATION -->
     <div id="reminderNotification" class="reminder-notification hidden">
         <div class="reminder-notification-icon">
             <i class="fa-solid fa-bell"></i>
@@ -254,39 +255,28 @@
         </div>
     </div>
 
-<!-- REMINDER CONFIRMATION MODAL -->
+<!-- Reminder confiramtion -->
 <div id="reminderConfirmModal" class="reminder-confirm-overlay hidden">
-
     <div class="reminder-confirm-box">
-
         <div class="reminder-confirm-icon" id="reminderConfirmIcon">
             <i class="fa-solid fa-bell"></i>
         </div>
-
         <h3 id="reminderConfirmTitle">Complete Reminder?</h3>
-
         <p id="reminderConfirmMessage">
             Are you sure you want to complete this reminder?
         </p>
-
         <div class="reminder-confirm-actions">
             <button type="button" id="cancelReminderAction">
                 Cancel
             </button>
-
-            <button type="button" id="confirmReminderAction">
-                Confirm
+            <button type="button" id="confirmReminderAction">  Confirm
             </button>
         </div>
 
     </div>
 
 </div>
-
-
-    <!-- TOAST -->
     <div id="toastContainer"></div>
-
     <script src="js/script.js"></script>
 
 </body>
