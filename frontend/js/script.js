@@ -44,6 +44,14 @@ const dailyTasksList = document.getElementById("dailyTasksList");
 const dailyProgressText = document.getElementById("dailyProgressText");
 const dailyProgressPercent = document.getElementById("dailyProgressPercent");
 const dailyProgressBar = document.getElementById("dailyProgressBar");
+const attachmentInput = document.getElementById("attachmentInput");
+const attachmentDropZone = document.getElementById("attachmentDropZone");
+const formAttachmentsList = document.getElementById("formAttachmentsList");
+const formAttachmentsCount = document.getElementById("formAttachmentsCount");
+const imagePreviewModal = document.getElementById("imagePreviewModal");
+const previewModalImg = document.getElementById("previewModalImg");
+const previewModalTitle = document.getElementById("previewModalTitle");
+const closePreviewModal = document.getElementById("closePreviewModal");
 
 let notes = [];
 let folders = [];
@@ -51,6 +59,11 @@ let editingId = null;
 let currentReminderNoteId = null;
 let currentFilter = "all";
 let formChecklist = [];
+let pendingFiles = [];
+let savedFormAttachments = [];
+
+const ALLOWED_EXTENSIONS = [".jpg", ".jpeg", ".png", ".webp", ".pdf", ".doc", ".docx", ".txt"];
+const MAX_FILE_SIZE = 10 * 1024 * 1024;
 
 function getTodayDateString() {
     const now = new Date();
@@ -87,6 +100,8 @@ function syncUpdatedNote(updatedNote) {
     if (editingId === updatedNote._id) {
         formChecklist = (updatedNote.checklist || []).map(item => ({ ...item }));
         renderFormChecklist();
+        savedFormAttachments = [...(updatedNote.attachments || [])];
+        renderFormAttachments();
     }
 
     displayNotes();
@@ -149,6 +164,257 @@ async function deleteTaskFromNote(noteId, taskId) {
     syncUpdatedNote(data);
     return data;
 }
+
+function formatFileSize(bytes) {
+    if (bytes < 1024) return `${bytes} B`;
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function getFileTypeLabel(name = "") {
+    const parts = name.split(".");
+    return parts.length > 1 ? parts.pop().toUpperCase() : "FILE";
+}
+
+function isImageAttachment(mimeType = "") {
+    return mimeType.startsWith("image/");
+}
+
+function openImagePreview(url, title) {
+    previewModalTitle.textContent = title || "Image Preview";
+    previewModalImg.src = url;
+    imagePreviewModal.classList.remove("hidden");
+}
+
+closePreviewModal.addEventListener("click", () => {
+    imagePreviewModal.classList.add("hidden");
+    previewModalImg.src = "";
+});
+
+imagePreviewModal.addEventListener("click", (event) => {
+    if (event.target === imagePreviewModal) {
+        imagePreviewModal.classList.add("hidden");
+        previewModalImg.src = "";
+    }
+});
+
+function validateFiles(fileList) {
+    const valid = [];
+
+    for (const file of Array.from(fileList)) {
+        const dotIndex = file.name.lastIndexOf(".");
+        const ext = dotIndex !== -1 ? file.name.slice(dotIndex).toLowerCase() : "";
+
+        if (!ALLOWED_EXTENSIONS.includes(ext)) {
+            showToast("Unsupported File", `"${file.name}" is not an allowed file type.`, "warning");
+            continue;
+        }
+
+        if (file.size > MAX_FILE_SIZE) {
+            showToast("File Too Large", `"${file.name}" exceeds the 10 MB limit.`, "warning");
+            continue;
+        }
+
+        valid.push(file);
+    }
+
+    return valid;
+}
+
+async function uploadAttachmentsToNote(noteId, files) {
+    const formData = new FormData();
+    files.forEach(file => formData.append("attachments", file));
+
+    const response = await fetch(`${API_URL}/${noteId}/attachments`, {
+        method: "POST",
+        body: formData
+    });
+
+    const data = await response.json();
+
+    if (!response.ok) {
+        throw new Error(data.message || "Unable to upload attachments");
+    }
+
+    syncUpdatedNote(data);
+    return data;
+}
+
+async function deleteAttachmentFromNote(noteId, attachmentId) {
+    const response = await fetch(`${API_URL}/${noteId}/attachments/${attachmentId}`, {
+        method: "DELETE"
+    });
+
+    const data = await response.json();
+
+    if (!response.ok) {
+        throw new Error(data.message || "Unable to delete attachment");
+    }
+
+    syncUpdatedNote(data);
+    return data;
+}
+
+function createAttachmentItem(att, options) {
+    const item = document.createElement("div");
+    item.className = "attachment-item";
+
+    const name = options.isPending ? att.name : att.originalName;
+    const mimeType = options.isPending ? att.type : att.mimeType;
+    const size = att.size;
+    const typeLabel = getFileTypeLabel(name);
+    const fileUrl = options.isPending
+        ? URL.createObjectURL(att)
+        : `${API_URL}/${options.noteId}/attachments/${att._id}`;
+
+    if (isImageAttachment(mimeType)) {
+        const thumb = document.createElement("img");
+        thumb.className = "attachment-thumb";
+        thumb.src = fileUrl;
+        thumb.alt = name;
+        thumb.addEventListener("click", () => openImagePreview(fileUrl, name));
+        item.appendChild(thumb);
+    } else {
+        const badge = document.createElement("div");
+        badge.className = "attachment-type-badge";
+        badge.textContent = typeLabel;
+        item.appendChild(badge);
+    }
+
+    const info = document.createElement("div");
+    info.className = "attachment-info";
+
+    const nameEl = document.createElement("div");
+    nameEl.className = "attachment-name";
+    nameEl.textContent = name;
+    nameEl.title = name;
+
+    const metaEl = document.createElement("div");
+    metaEl.className = "attachment-meta";
+    metaEl.textContent = `${typeLabel} • ${formatFileSize(size)}`;
+
+    info.append(nameEl, metaEl);
+    item.appendChild(info);
+
+    const actions = document.createElement("div");
+    actions.className = "attachment-actions";
+
+    if (!options.isPending) {
+        const viewBtn = document.createElement("button");
+        viewBtn.type = "button";
+        viewBtn.className = "attachment-action-btn";
+        viewBtn.textContent = "View";
+        viewBtn.addEventListener("click", () => {
+            if (isImageAttachment(mimeType)) {
+                openImagePreview(fileUrl, name);
+            } else {
+                window.open(fileUrl, "_blank");
+            }
+        });
+
+        const downloadLink = document.createElement("a");
+        downloadLink.className = "attachment-action-btn";
+        downloadLink.href = `${fileUrl}?download=1`;
+        downloadLink.download = name;
+        downloadLink.textContent = "Download";
+
+        actions.append(viewBtn, downloadLink);
+    }
+
+    if (!options.readOnly) {
+        const removeBtn = document.createElement("button");
+        removeBtn.type = "button";
+        removeBtn.className = "attachment-remove-btn";
+        removeBtn.textContent = "×";
+        removeBtn.title = "Remove attachment";
+
+        removeBtn.addEventListener("click", async () => {
+            if (options.isPending) {
+                options.onRemovePending();
+            } else {
+                try {
+                    await deleteAttachmentFromNote(options.noteId, att._id);
+                    showToast("Attachment Removed", `"${name}" was removed.`);
+                } catch (error) {
+                    showToast("Error", error.message, "error");
+                }
+            }
+        });
+
+        actions.appendChild(removeBtn);
+    }
+
+    item.appendChild(actions);
+    return item;
+}
+
+function renderFormAttachments() {
+    const totalCount = savedFormAttachments.length + pendingFiles.length;
+    formAttachmentsCount.textContent = `${totalCount} ${totalCount === 1 ? "file" : "files"}`;
+    formAttachmentsList.innerHTML = "";
+
+    savedFormAttachments.forEach(att => {
+        const el = createAttachmentItem(att, {
+            noteId: editingId,
+            isPending: false,
+            readOnly: false
+        });
+        formAttachmentsList.appendChild(el);
+    });
+
+    pendingFiles.forEach((file, index) => {
+        const el = createAttachmentItem(file, {
+            isPending: true,
+            readOnly: false,
+            onRemovePending: () => {
+                pendingFiles.splice(index, 1);
+                renderFormAttachments();
+            }
+        });
+        formAttachmentsList.appendChild(el);
+    });
+}
+
+async function handleSelectedFiles(fileList) {
+    const validFiles = validateFiles(fileList);
+    if (validFiles.length === 0) return;
+
+    if (editingId) {
+        try {
+            await uploadAttachmentsToNote(editingId, validFiles);
+            showToast("Files Uploaded", `${validFiles.length} file(s) attached.`);
+        } catch (error) {
+            showToast("Upload Failed", error.message, "error");
+        }
+    } else {
+        pendingFiles.push(...validFiles);
+        renderFormAttachments();
+    }
+}
+
+attachmentInput.addEventListener("change", () => {
+    if (attachmentInput.files.length > 0) {
+        handleSelectedFiles(attachmentInput.files);
+        attachmentInput.value = "";
+    }
+});
+
+attachmentDropZone.addEventListener("dragover", (event) => {
+    event.preventDefault();
+    attachmentDropZone.classList.add("drag-over");
+});
+
+attachmentDropZone.addEventListener("dragleave", () => {
+    attachmentDropZone.classList.remove("drag-over");
+});
+
+attachmentDropZone.addEventListener("drop", (event) => {
+    event.preventDefault();
+    attachmentDropZone.classList.remove("drag-over");
+    if (event.dataTransfer.files.length > 0) {
+        handleSelectedFiles(event.dataTransfer.files);
+    }
+});
 
 function createChecklistItemElement(item, handlers) {
     const li = document.createElement("li");
@@ -382,6 +648,54 @@ function showToast(title, message, type = "success") {
     }, 3000);
 }
 
+const TRASH_ICON_SVG = `
+<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <polyline points="3 6 5 6 21 6"></polyline>
+    <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path>
+    <path d="M10 11v6"></path>
+    <path d="M14 11v6"></path>
+    <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"></path>
+</svg>`;
+
+function resetCustomModal() {
+    const modal = document.getElementById("customModal");
+    const modalBox = document.getElementById("customModalBox");
+    const deleteIcon = document.getElementById("deleteModalIcon");
+    const modalInput = document.getElementById("modalInput");
+    const modalConfirmBtn = document.getElementById("modalConfirmBtn");
+
+    modal.classList.add("hidden");
+    modalBox.classList.remove("is-delete-modal");
+    deleteIcon.classList.add("hidden");
+    modalInput.style.display = "";
+    modalConfirmBtn.style.background = "";
+    modalConfirmBtn.textContent = "Create";
+}
+
+function openDeleteConfirmModal(title, message, onConfirm) {
+    const modal = document.getElementById("customModal");
+    const modalBox = document.getElementById("customModalBox");
+    const deleteIcon = document.getElementById("deleteModalIcon");
+    const modalTitle = document.getElementById("modalTitle");
+    const modalMessage = document.getElementById("modalMessage");
+    const modalInput = document.getElementById("modalInput");
+    const modalCancelBtn = document.getElementById("modalCancelBtn");
+    const modalConfirmBtn = document.getElementById("modalConfirmBtn");
+
+    modalTitle.textContent = title;
+    modalMessage.textContent = message;
+    modalInput.style.display = "none";
+    modalConfirmBtn.textContent = "Delete";
+    modalConfirmBtn.style.background = "#dc2626";
+    modalBox.classList.add("is-delete-modal");
+    deleteIcon.classList.remove("hidden");
+
+    modal.classList.remove("hidden");
+
+    modalCancelBtn.onclick = resetCustomModal;
+    modalConfirmBtn.onclick = () => onConfirm(modalMessage);
+}
+
 async function loadCategories() {
     try {
         const response = await fetch("/api/categories");
@@ -404,6 +718,7 @@ async function loadCategories() {
             const button = document.createElement("button");
             button.className = "nav-btn";
             button.textContent = category.name;
+            button.title = category.name;
             button.dataset.filter = category.name;
 
             button.addEventListener("click", () => {
@@ -420,70 +735,50 @@ async function loadCategories() {
             });
 
             const deleteButton = document.createElement("button");
+            deleteButton.type = "button";
             deleteButton.className = "delete-category-btn";
-            deleteButton.textContent = "×";
+            deleteButton.innerHTML = TRASH_ICON_SVG;
             deleteButton.title = "Delete category";
+            deleteButton.setAttribute("aria-label", `Delete category ${category.name}`);
 
             deleteButton.addEventListener("click", (event) => {
                 event.stopPropagation();
 
-                const modal = document.getElementById("customModal");
-                const modalTitle = document.getElementById("modalTitle");
-                const modalMessage = document.getElementById("modalMessage");
-                const modalInput = document.getElementById("modalInput");
-                const modalCancelBtn = document.getElementById("modalCancelBtn");
-                const modalConfirmBtn = document.getElementById("modalConfirmBtn");
+                openDeleteConfirmModal(
+                    "Delete Category?",
+                    `Are you sure you want to delete "${category.name}"? This action cannot be undone.`,
+                    async (modalMessage) => {
+                        try {
+                            const deleteResponse = await fetch(
+                                `/api/categories/${category._id}`,
+                                {
+                                    method: "DELETE"
+                                }
+                            );
 
-                modalTitle.textContent = "Delete Category?";
-                modalMessage.textContent = `Are you sure you want to delete "${category.name}"? This action cannot be undone.`;
+                            const data = await deleteResponse.json();
 
-                modalInput.style.display = "none";
-                modalConfirmBtn.textContent = "Delete";
-                modalConfirmBtn.style.background = "#dc2626";
-
-                modal.classList.remove("hidden");
-
-                modalCancelBtn.onclick = () => {
-                    modal.classList.add("hidden");
-                     modalInput.style.display = "";
-    modalConfirmBtn.style.background = "";
-                };
-
-                modalConfirmBtn.onclick = async () => {
-                    try {
-                        const deleteResponse = await fetch(
-                            `/api/categories/${category._id}`,
-                            {
-                                method: "DELETE"
+                            if (!deleteResponse.ok) {
+                                modalMessage.textContent = data.message || "Failed to delete category.";
+                                return;
                             }
-                        );
 
-                        const data = await deleteResponse.json();
+                            resetCustomModal();
 
-                        if (!deleteResponse.ok) {
-                            modalMessage.textContent = data.message || "Failed to delete category.";
-                            return;
+                            await loadCategories();
+                            await getNotes();
+
+                            showToast(
+                                "Category Deleted",
+                                `"${category.name}" has been deleted.`,
+                                "delete"
+                            );
+                        } catch (error) {
+                            modalMessage.textContent = "Error deleting category. Please try again.";
+                            console.log(error);
                         }
-
-                        modal.classList.add("hidden");
-
-                        modalInput.style.display = "";
-                        modalConfirmBtn.style.background = "";
-
-                        await loadCategories();
-                        await getNotes();
-
-                        showToast(
-                            "Category Deleted",
-                            `"${category.name}" has been deleted.`,
-                            "delete"
-                        );
-
-                    } catch (error) {
-                        modalMessage.textContent = "Error deleting category. Please try again.";
-                        console.log(error);
                     }
-                };
+                );
             });
 
             const categoryItem = document.createElement("div");
@@ -524,6 +819,7 @@ folders.forEach(folder => {
             const button = document.createElement("button");
             button.className = "nav-btn";
             button.textContent = folder.name;
+            button.title = folder.name;
             button.dataset.filter = "folder-" + folder._id;
 
             button.addEventListener("click", () => {
@@ -538,65 +834,49 @@ folders.forEach(folder => {
 
                 displayNotes();
             });
-             const deleteBtn = document.createElement("button");
-deleteBtn.textContent = "×";
-deleteBtn.className = "delete-folder-btn";
-deleteBtn.title = "Delete folder";
+            const deleteBtn = document.createElement("button");
+            deleteBtn.type = "button";
+            deleteBtn.innerHTML = TRASH_ICON_SVG;
+            deleteBtn.className = "delete-folder-btn";
+            deleteBtn.title = "Delete folder";
+            deleteBtn.setAttribute("aria-label", `Delete folder ${folder.name}`);
 
-deleteBtn.addEventListener("click", (e) => {
-    e.stopPropagation();
+            deleteBtn.addEventListener("click", (e) => {
+                e.stopPropagation();
 
-    const modal = document.getElementById("customModal");
-    const modalTitle = document.getElementById("modalTitle");
-    const modalMessage = document.getElementById("modalMessage");
-    const modalInput = document.getElementById("modalInput");
-    const modalCancelBtn = document.getElementById("modalCancelBtn");
-    const modalConfirmBtn = document.getElementById("modalConfirmBtn");
+                openDeleteConfirmModal(
+                    "Delete Folder?",
+                    `Are you sure you want to delete "${folder.name}"? This action cannot be undone.`,
+                    async (modalMessage) => {
+                        try {
+                            const response = await fetch(`/api/folders/${folder._id}`, {
+                                method: "DELETE"
+                            });
 
-    modalTitle.textContent = "Delete Folder?";
-    modalMessage.textContent = `Are you sure you want to delete "${folder.name}"? This action cannot be undone.`;
+                            const data = await response.json();
 
-    modalInput.style.display = "none";
-    modalConfirmBtn.textContent = "Delete";
-    modalConfirmBtn.style.background = "#dc2626";
+                            if (!response.ok) {
+                                modalMessage.textContent = data.message || "Failed to delete folder.";
+                                return;
+                            }
 
-    modal.classList.remove("hidden");
+                            resetCustomModal();
 
-    modalCancelBtn.onclick = () => {
-        modal.classList.add("hidden");
-    };
+                            await loadFolders();
+                            await getNotes();
 
-    modalConfirmBtn.onclick = async () => {
-        try {
-            const response = await fetch(`/api/folders/${folder._id}`, {
-                method: "DELETE"
+                            showToast(
+                                "Folder Deleted",
+                                `"${folder.name}" has been deleted.`,
+                                "delete"
+                            );
+                        } catch (error) {
+                            modalMessage.textContent = "Error deleting folder. Please try again.";
+                            console.log(error);
+                        }
+                    }
+                );
             });
-
-            const data = await response.json();
-
-            if (!response.ok) {
-                modalMessage.textContent = data.message || "Failed to delete folder.";
-                return;
-            }
-
-            modal.classList.add("hidden");
-            modalInput.style.display = "";
-            modalConfirmBtn.style.background = "";
-
-            await loadFolders();
-            await getNotes();
-
-            showToast(
-                "Folder Deleted",
-                `"${folder.name}" has been deleted.`,
-                "delete"
-            );
-        } catch (error) {
-            modalMessage.textContent = "Error deleting folder. Please try again.";
-            console.log(error);
-        }
-    };
-});
 
 const folderContainer = document.createElement("div");
 folderContainer.className = "folder-item";
@@ -800,6 +1080,32 @@ if (note.checklist && note.checklist.length > 0) {
     content.appendChild(checklistBox);
 }
 
+// Display attachments on note card
+if (note.attachments && note.attachments.length > 0) {
+    const attachmentsBox = document.createElement("div");
+    attachmentsBox.className = "note-attachments";
+
+    const attHeader = document.createElement("div");
+    attHeader.className = "note-attachments-header";
+    attHeader.textContent = `Attachments (${note.attachments.length})`;
+    attachmentsBox.appendChild(attHeader);
+
+    const attList = document.createElement("div");
+    attList.className = "attachments-list";
+
+    note.attachments.forEach(att => {
+        const el = createAttachmentItem(att, {
+            noteId: note._id,
+            isPending: false,
+            readOnly: note.isArchived
+        });
+        attList.appendChild(el);
+    });
+
+    attachmentsBox.appendChild(attList);
+    content.appendChild(attachmentsBox);
+}
+
 content.appendChild(category);
 
 // Display tags
@@ -867,7 +1173,10 @@ addNoteBtn.addEventListener("click", () => {
     editingId = null;
     noteForm.reset();
     formChecklist = [];
+    pendingFiles = [];
+    savedFormAttachments = [];
     renderFormChecklist();
+    renderFormAttachments();
     newTaskDate.value = getTodayDateString();
     reminderFields.classList.add("hidden");
     formTitle.textContent = "Create Note";
@@ -878,7 +1187,10 @@ cancelBtn.addEventListener("click", () => {
     noteFormContainer.classList.add("hidden");
     noteForm.reset();
     formChecklist = [];
+    pendingFiles = [];
+    savedFormAttachments = [];
     renderFormChecklist();
+    renderFormAttachments();
     newTaskDate.value = getTodayDateString();
     reminderFields.classList.add("hidden");
     editingId = null;
@@ -963,12 +1275,13 @@ checklist: formChecklist.map(item => ({
     text: item.text,
     completed: Boolean(item.completed),
     dueDate: item.dueDate || ""
-}))
+})),
+hasPendingAttachments: pendingFiles.length > 0
 
 };
 
-    if (!noteData.title || (!noteData.description && noteData.checklist.length === 0)) {
-        alert("Please enter a title and either a description or at least one task");
+    if (!noteData.title || (!noteData.description && noteData.checklist.length === 0 && pendingFiles.length === 0)) {
+        alert("Please enter a title and a description, task, or attachment");
         return;
     }
 
@@ -993,19 +1306,28 @@ checklist: formChecklist.map(item => ({
             });
         }
 
+        const savedNote = await response.json();
+
         if (!response.ok) {
-         const errorData = await response.json();
-    throw new Error(errorData.message || "Unable to save note");
-}
-  if (editingId) {
-    showToast("Note Updated", "Your changes have been saved.");
-} else {
-    showToast("Note Created", "Your note has been saved successfully.");
-}
+            throw new Error(savedNote.message || "Unable to save note");
+        }
+
+        if (!editingId && pendingFiles.length > 0) {
+            await uploadAttachmentsToNote(savedNote._id, pendingFiles);
+        }
+
+        if (editingId) {
+            showToast("Note Updated", "Your changes have been saved.");
+        } else {
+            showToast("Note Created", "Your note has been saved successfully.");
+        }
 
 noteForm.reset();
 formChecklist = [];
+pendingFiles = [];
+savedFormAttachments = [];
 renderFormChecklist();
+renderFormAttachments();
 newTaskDate.value = getTodayDateString();
 reminderFields.classList.add("hidden");
 noteFormContainer.classList.add("hidden");
@@ -1032,7 +1354,10 @@ function editNote(note) {
     noteFolder.value = note.folder || "";
     noteTags.value = (note.tags || []).join(", ");
     formChecklist = (note.checklist || []).map(item => ({ ...item }));
+    savedFormAttachments = [...(note.attachments || [])];
+    pendingFiles = [];
     renderFormChecklist();
+    renderFormAttachments();
     newTaskDate.value = getTodayDateString();
     // Load existing reminder
 if (note.isReminderActive && note.reminderAt) {
@@ -1060,57 +1385,33 @@ async function deleteNote(id) {
     const note = notes.find(n => n._id === id);
     const noteTitle = note ? note.title : "this note";
 
-    const modal = document.getElementById("customModal");
-    const modalTitle = document.getElementById("modalTitle");
-    const modalMessage = document.getElementById("modalMessage");
-    const modalInput = document.getElementById("modalInput");
-    const modalCancelBtn = document.getElementById("modalCancelBtn");
-    const modalConfirmBtn = document.getElementById("modalConfirmBtn");
+    openDeleteConfirmModal(
+        "Delete Note?",
+        `Are you sure you want to delete "${noteTitle}"? This action cannot be undone.`,
+        async (modalMessage) => {
+            try {
+                const response = await fetch(`${API_URL}/${id}`, {
+                    method: "DELETE"
+                });
 
-    modalTitle.textContent = "Delete Note?";
-    modalMessage.textContent = `Are you sure you want to delete "${noteTitle}"? This action cannot be undone.`;
+                if (!response.ok) {
+                    throw new Error("Unable to delete note");
+                }
 
-    modalInput.style.display = "none";
-    modalConfirmBtn.textContent = "Delete";
-    modalConfirmBtn.style.background = "#dc2626";
+                resetCustomModal();
 
-    modal.classList.remove("hidden");
+                await getNotes();
 
-    modalCancelBtn.onclick = () => {
-        modal.classList.add("hidden");
-        modalInput.style.display = "";
-        modalConfirmBtn.style.background = "";
-        modalConfirmBtn.textContent = "Create";
-    };
-
-    modalConfirmBtn.onclick = async () => {
-        try {
-            const response = await fetch(`${API_URL}/${id}`, {
-                method: "DELETE"
-            });
-
-            if (!response.ok) {
-                throw new Error("Unable to delete note");
+                showToast(
+                    "Note Deleted",
+                    `"${noteTitle}" has been removed.`,
+                    "delete"
+                );
+            } catch (error) {
+                modalMessage.textContent = error.message;
             }
-
-            modal.classList.add("hidden");
-
-            modalInput.style.display = "";
-            modalConfirmBtn.style.background = "";
-            modalConfirmBtn.textContent = "Create";
-
-            await getNotes();
-
-            showToast(
-                "Note Deleted",
-                `"${noteTitle}" has been removed.`,
-                "delete"
-            );
-
-        } catch (error) {
-            modalMessage.textContent = error.message;
         }
-    };
+    );
 }
 async function togglePin(id) {
     try {
@@ -1287,12 +1588,16 @@ loadCategories();
 loadFolders();
 addFolderBtn.addEventListener("click", () => {
     const modal = document.getElementById("customModal");
+    const modalBox = document.getElementById("customModalBox");
+    const deleteIcon = document.getElementById("deleteModalIcon");
     const modalTitle = document.getElementById("modalTitle");
     const modalMessage = document.getElementById("modalMessage");
     const modalInput = document.getElementById("modalInput");
     const modalCancelBtn = document.getElementById("modalCancelBtn");
     const modalConfirmBtn = document.getElementById("modalConfirmBtn");
 
+    modalBox.classList.remove("is-delete-modal");
+    deleteIcon.classList.add("hidden");
     modalTitle.textContent = "Create Folder";
     modalMessage.textContent = "Give your folder a name.";
     modalInput.value = "";
@@ -1303,9 +1608,7 @@ addFolderBtn.addEventListener("click", () => {
     modal.classList.remove("hidden");
     modalInput.focus();
 
-    modalCancelBtn.onclick = () => {
-        modal.classList.add("hidden");
-    };
+    modalCancelBtn.onclick = resetCustomModal;
 
     modalConfirmBtn.onclick = async () => {
         const name = modalInput.value.trim();
@@ -1355,26 +1658,28 @@ addFolderBtn.addEventListener("click", () => {
 });
 addCategoryBtn.addEventListener("click", () => {
     const modal = document.getElementById("customModal");
+    const modalBox = document.getElementById("customModalBox");
+    const deleteIcon = document.getElementById("deleteModalIcon");
     const modalTitle = document.getElementById("modalTitle");
     const modalMessage = document.getElementById("modalMessage");
     const modalInput = document.getElementById("modalInput");
     const modalCancelBtn = document.getElementById("modalCancelBtn");
     const modalConfirmBtn = document.getElementById("modalConfirmBtn");
 
+    modalBox.classList.remove("is-delete-modal");
+    deleteIcon.classList.add("hidden");
     modalTitle.textContent = "Create Category";
     modalMessage.textContent = "Give your category a name.";
     modalInput.value = "";
     modalInput.placeholder = "e.g. Study, Work, Personal";
     modalConfirmBtn.textContent = "Create Category";
     modalConfirmBtn.style.background = "";
-  modalInput.style.display = "";
+    modalInput.style.display = "";
   
     modal.classList.remove("hidden");
     modalInput.focus();
 
-    modalCancelBtn.onclick = () => {
-        modal.classList.add("hidden");
-    };
+    modalCancelBtn.onclick = resetCustomModal;
 
     modalConfirmBtn.onclick = async () => {
         const categoryName = modalInput.value.trim();
@@ -1495,7 +1800,13 @@ const customModal = document.getElementById("customModal");
 
 customModal.addEventListener("click", (event) => {
     if (event.target === customModal) {
-        customModal.classList.add("hidden");
+        resetCustomModal();
+    }
+});
+
+document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && !customModal.classList.contains("hidden")) {
+        resetCustomModal();
     }
 });
 

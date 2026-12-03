@@ -16,6 +16,34 @@ const checklistItemSchema = new mongoose.Schema({
         default: ""
     }
 });
+
+const attachmentSchema = new mongoose.Schema({
+    originalName: {
+        type: String,
+        required: true
+    },
+    filename: {
+        type: String,
+        required: true
+    },
+    mimeType: {
+        type: String,
+        required: true
+    },
+    size: {
+        type: Number,
+        required: true
+    },
+    uploadedBy: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "User",
+        default: null
+    },
+    uploadedAt: {
+        type: Date,
+        default: Date.now
+    }
+});
 const noteSchema = new mongoose.Schema({
     title: {
         type: String,
@@ -78,6 +106,10 @@ const noteSchema = new mongoose.Schema({
     },
     checklist: {
         type: [checklistItemSchema],
+        default: []
+    },
+    attachments: {
+        type: [attachmentSchema],
         default: []
     }
 }, {
