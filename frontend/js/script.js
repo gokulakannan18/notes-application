@@ -39,6 +39,8 @@ const dailyTasksNav = document.getElementById("dailyTasksNav");
 const dailyTaskCount = document.getElementById("dailyTaskCount");
 const dailyTasksDashboard = document.getElementById("dailyTasksDashboard");
 const dailyDatePicker = document.getElementById("dailyDatePicker");
+const dailyDateLabel = document.getElementById("dailyDateLabel");
+const dailyTasksSubtitle = document.getElementById("dailyTasksSubtitle");
 const dailyTodayBtn = document.getElementById("dailyTodayBtn");
 const dailyTasksList = document.getElementById("dailyTasksList");
 const dailyProgressText = document.getElementById("dailyProgressText");
@@ -52,15 +54,39 @@ const imagePreviewModal = document.getElementById("imagePreviewModal");
 const previewModalImg = document.getElementById("previewModalImg");
 const previewModalTitle = document.getElementById("previewModalTitle");
 const closePreviewModal = document.getElementById("closePreviewModal");
+const autoSaveStatus = document.getElementById("autoSaveStatus");
+const shareModal = document.getElementById("shareModal");
+const closeShareModal = document.getElementById("closeShareModal");
+const shareModalNoteName = document.getElementById("shareModalNoteName");
+const shareEmailInput = document.getElementById("shareEmailInput");
+const shareEmailRole = document.getElementById("shareEmailRole");
+const shareEmailBtn = document.getElementById("shareEmailBtn");
+const shareLinkRole = document.getElementById("shareLinkRole");
+const generateShareLinkBtn = document.getElementById("generateShareLinkBtn");
+const revokeShareLinkBtn = document.getElementById("revokeShareLinkBtn");
+const shareLinkBox = document.getElementById("shareLinkBox");
+const shareLinkInput = document.getElementById("shareLinkInput");
+const copyShareLinkBtn = document.getElementById("copyShareLinkBtn");
+const sharedUsersList = document.getElementById("sharedUsersList");
 
 let notes = [];
 let folders = [];
 let editingId = null;
+let currentUserId = null;
+let currentShareNoteId = null;
 let currentReminderNoteId = null;
 let currentFilter = "all";
 let formChecklist = [];
 let pendingFiles = [];
 let savedFormAttachments = [];
+let autoSaveTimer = null;
+let activeSavePromise = null;
+let formSessionId = 0;
+
+const urlShareToken = new URLSearchParams(window.location.search).get("share");
+if (urlShareToken) {
+    sessionStorage.setItem("pendingShareToken", urlShareToken);
+}
 
 const ALLOWED_EXTENSIONS = [".jpg", ".jpeg", ".png", ".webp", ".pdf", ".doc", ".docx", ".txt"];
 const MAX_FILE_SIZE = 10 * 1024 * 1024;
@@ -78,6 +104,15 @@ function getChecklistStats(checklist = []) {
     const completed = checklist.filter(item => item.completed).length;
     const percent = total === 0 ? 0 : Math.round((completed / total) * 100);
     return { total, completed, percent };
+}
+
+function getNoteRole(note) {
+    if (!note.user || !currentUserId || note.user === currentUserId) {
+        return "owner";
+    }
+
+    const match = (note.sharedWith || []).find(entry => entry.user === currentUserId);
+    return match ? match.role : "viewer";
 }
 
 function showNotesPage() {
@@ -102,6 +137,13 @@ function syncUpdatedNote(updatedNote) {
         renderFormChecklist();
         savedFormAttachments = [...(updatedNote.attachments || [])];
         renderFormAttachments();
+        if (!noteFormContainer.classList.contains("hidden")) {
+            setAutoSaveStatus("Saved ✓", "saved");
+        }
+    }
+
+    if (currentShareNoteId === updatedNote._id && !shareModal.classList.contains("hidden")) {
+        renderShareModal(updatedNote);
     }
 
     displayNotes();
@@ -389,6 +431,7 @@ async function handleSelectedFiles(fileList) {
     } else {
         pendingFiles.push(...validFiles);
         renderFormAttachments();
+        scheduleAutoSave();
     }
 }
 
@@ -570,15 +613,18 @@ function renderFormChecklist() {
                 onToggle: (completed) => {
                     formChecklist[index].completed = completed;
                     renderFormChecklist();
+                    scheduleAutoSave();
                 },
                 onEdit: ({ text, dueDate }) => {
                     formChecklist[index].text = text;
                     formChecklist[index].dueDate = dueDate;
                     renderFormChecklist();
+                    scheduleAutoSave();
                 },
                 onDelete: () => {
                     formChecklist.splice(index, 1);
                     renderFormChecklist();
+                    scheduleAutoSave();
                 },
                 onCancel: renderFormChecklist
             };
@@ -967,6 +1013,10 @@ function displayNotes() {
     }
 
     filteredNotes.forEach(note => {
+        const role = getNoteRole(note);
+        const isOwner = role === "owner";
+        const canEdit = role === "owner" || role === "editor";
+
         const card = document.createElement("div");
         card.className = "note-card";
 
@@ -985,6 +1035,19 @@ if (folderName) {
     folderLabel.className = "note-folder";
     folderLabel.textContent = "📁 " + folderName;
     content.appendChild(folderLabel);
+}
+
+if (role !== "owner") {
+    const shareBadge = document.createElement("span");
+    shareBadge.className = `note-share-badge ${role}`;
+    shareBadge.textContent = role === "editor" ? "Shared • Editor" : "Shared • Viewer";
+    content.appendChild(shareBadge);
+} else if ((note.sharedWith && note.sharedWith.length > 0) || note.shareLink?.enabled) {
+    const shareBadge = document.createElement("span");
+    shareBadge.className = "note-share-badge owner";
+    const count = (note.sharedWith || []).length;
+    shareBadge.textContent = count > 0 ? `Shared (${count})` : "Link Active";
+    content.appendChild(shareBadge);
 }
 
 content.appendChild(title);
@@ -1027,7 +1090,7 @@ if (note.checklist && note.checklist.length > 0) {
     note.checklist.forEach(item => {
         const li = createChecklistItemElement(
             item,
-            getSavedTaskHandlers(note._id, item._id, displayNotes, note.isArchived)
+            getSavedTaskHandlers(note._id, item._id, displayNotes, note.isArchived || !canEdit)
         );
 
         listEl.appendChild(li);
@@ -1035,7 +1098,7 @@ if (note.checklist && note.checklist.length > 0) {
 
     checklistBox.append(checklistHeader, progressBar, listEl);
 
-    if (!note.isArchived) {
+    if (!note.isArchived && canEdit) {
         const quickAddRow = document.createElement("div");
         quickAddRow.className = "card-task-add";
 
@@ -1097,7 +1160,7 @@ if (note.attachments && note.attachments.length > 0) {
         const el = createAttachmentItem(att, {
             noteId: note._id,
             isPending: false,
-            readOnly: note.isArchived
+            readOnly: note.isArchived || !canEdit
         });
         attList.appendChild(el);
     });
@@ -1127,41 +1190,60 @@ if (note.tags && note.tags.length > 0) {
         const actions = document.createElement("div");
         actions.className = "note-actions";
 
-        const editBtn = document.createElement("button");
-        editBtn.textContent = "Edit";
-        editBtn.addEventListener("click", () => editNote(note));
+        if (canEdit) {
+            const editBtn = document.createElement("button");
+            editBtn.textContent = "Edit";
+            editBtn.addEventListener("click", () => editNote(note));
 
-        const deleteBtn = document.createElement("button");
-        deleteBtn.textContent = "Delete";
-        deleteBtn.addEventListener("click", () => deleteNote(note._id));
+            const pinBtn = document.createElement("button");
+            pinBtn.textContent = note.isPinned ? "Unpin" : "Pin";
+            pinBtn.addEventListener("click", () => togglePin(note._id));
 
-        const pinBtn = document.createElement("button");
-        pinBtn.textContent = note.isPinned ? "Unpin" : "Pin";
-        pinBtn.addEventListener("click", () => togglePin(note._id));
+            const favoriteBtn = document.createElement("button");
+            favoriteBtn.textContent = note.isFavorite ? "Unfavorite" : "Favorite";
+            favoriteBtn.addEventListener("click", () => toggleFavorite(note._id));
 
-        const favoriteBtn = document.createElement("button");
-favoriteBtn.textContent = note.isFavorite ? "Unfavorite" : "Favorite";
-favoriteBtn.addEventListener("click", () => toggleFavorite(note._id));
+            const archiveBtn = document.createElement("button");
+            archiveBtn.textContent = note.isArchived ? "Restore" : "Archive";
+            archiveBtn.addEventListener("click", () => toggleArchive(note._id));
 
-const archiveBtn = document.createElement("button");
-archiveBtn.textContent = note.isArchived ? "Restore" : "Archive";
-archiveBtn.addEventListener("click", () => toggleArchive(note._id));
+            if (note.isArchived) {
+                if (isOwner) {
+                    const deleteBtn = document.createElement("button");
+                    deleteBtn.textContent = "Delete";
+                    deleteBtn.addEventListener("click", () => deleteNote(note._id));
+                    actions.append(deleteBtn, archiveBtn);
+                } else {
+                    actions.append(archiveBtn);
+                }
+            } else {
+                actions.append(editBtn);
 
-if (note.isArchived) {
-    actions.append(deleteBtn, archiveBtn);
-} else {
-    if (!note.checklist || note.checklist.length === 0) {
-        const checklistBtn = document.createElement("button");
-        checklistBtn.textContent = "+ Checklist";
-        checklistBtn.addEventListener("click", () => {
-            editNote(note);
-            newTaskInput.focus();
-        });
-        actions.append(editBtn, checklistBtn, deleteBtn, pinBtn, favoriteBtn, archiveBtn);
-    } else {
-        actions.append(editBtn, deleteBtn, pinBtn, favoriteBtn, archiveBtn);
-    }
-}
+                if (!note.checklist || note.checklist.length === 0) {
+                    const checklistBtn = document.createElement("button");
+                    checklistBtn.textContent = "+ Checklist";
+                    checklistBtn.addEventListener("click", () => {
+                        editNote(note);
+                        newTaskInput.focus();
+                    });
+                    actions.append(checklistBtn);
+                }
+
+                if (isOwner) {
+                    const shareBtn = document.createElement("button");
+                    shareBtn.textContent = "Share";
+                    shareBtn.addEventListener("click", () => openShareModal(note));
+
+                    const deleteBtn = document.createElement("button");
+                    deleteBtn.textContent = "Delete";
+                    deleteBtn.addEventListener("click", () => deleteNote(note._id));
+
+                    actions.append(shareBtn, deleteBtn);
+                }
+
+                actions.append(pinBtn, favoriteBtn, archiveBtn);
+            }
+        }
 
         card.append(content, actions);
         notesContainer.appendChild(card);
@@ -1169,6 +1251,8 @@ if (note.isArchived) {
 }
 
 addNoteBtn.addEventListener("click", () => {
+    clearTimeout(autoSaveTimer);
+    formSessionId++;
     showNotesPage();
     editingId = null;
     noteForm.reset();
@@ -1177,6 +1261,7 @@ addNoteBtn.addEventListener("click", () => {
     savedFormAttachments = [];
     renderFormChecklist();
     renderFormAttachments();
+    setAutoSaveStatus("");
     newTaskDate.value = getTodayDateString();
     reminderFields.classList.add("hidden");
     formTitle.textContent = "Create Note";
@@ -1184,6 +1269,8 @@ addNoteBtn.addEventListener("click", () => {
 });
 
 cancelBtn.addEventListener("click", () => {
+    clearTimeout(autoSaveTimer);
+    formSessionId++;
     noteFormContainer.classList.add("hidden");
     noteForm.reset();
     formChecklist = [];
@@ -1191,6 +1278,7 @@ cancelBtn.addEventListener("click", () => {
     savedFormAttachments = [];
     renderFormChecklist();
     renderFormAttachments();
+    setAutoSaveStatus("");
     newTaskDate.value = getTodayDateString();
     reminderFields.classList.add("hidden");
     editingId = null;
@@ -1217,6 +1305,7 @@ async function handleAddFormTask() {
         newTaskInput.value = "";
         newTaskInput.focus();
         renderFormChecklist();
+        scheduleAutoSave();
     }
 }
 
@@ -1229,119 +1318,235 @@ newTaskInput.addEventListener("keydown", (event) => {
     }
 });
 
-noteForm.addEventListener("submit", async (e) => {
-    e.preventDefault();
-   if (reminderToggle.checked) {
-    if (!reminderDate.value || !reminderTime.value) {
-        showToast(
-            "Reminder Required",
-            "Please select both reminder date and time.",
-            "warning"
-        );
-        return;
+function setAutoSaveStatus(text, type = "") {
+    if (!autoSaveStatus) return;
+    autoSaveStatus.textContent = text;
+    autoSaveStatus.className = "autosave-status" + (type ? ` is-${type}` : "");
+}
+
+function buildNotePayload(includeReminder) {
+    const data = {
+        title: noteTitle.value.trim(),
+        description: noteDescription.value.trim(),
+        category: noteCategory.value,
+        folder: noteFolder.value || null,
+        tags: [...new Set(
+            noteTags.value
+                .split(",")
+                .map(tag => tag.trim())
+                .filter(tag => tag !== "")
+        )],
+        checklist: formChecklist.map(item => ({
+            ...(item._id ? { _id: item._id } : {}),
+            text: item.text,
+            completed: Boolean(item.completed),
+            dueDate: item.dueDate || ""
+        })),
+        hasPendingAttachments: pendingFiles.length > 0
+    };
+
+    if (includeReminder) {
+        if (reminderToggle.checked && reminderDate.value && reminderTime.value) {
+            data.reminderAt = new Date(`${reminderDate.value}T${reminderTime.value}`).toISOString();
+            data.isReminderActive = true;
+        } else if (!reminderToggle.checked) {
+            data.reminderAt = null;
+            data.isReminderActive = false;
+        }
     }
 
-    const selectedReminder = new Date(
-        `${reminderDate.value}T${reminderTime.value}`
+    return data;
+}
+
+async function performNoteSave(isAutoSave = false) {
+    if (activeSavePromise) {
+        try {
+            await activeSavePromise;
+        } catch (_) {}
+    }
+
+    const currentSession = formSessionId;
+    const includeReminder = !isAutoSave || !reminderToggle.checked || (reminderDate.value && reminderTime.value);
+    const noteData = buildNotePayload(includeReminder);
+
+    const hasContent = Boolean(
+        noteData.description ||
+        noteData.checklist.length > 0 ||
+        pendingFiles.length > 0 ||
+        savedFormAttachments.length > 0
     );
 
-    if (selectedReminder <= new Date()) {
-        showToast(
-            "Invalid Reminder",
-            "Please select a future date and time.",
-            "warning"
-        );
-        return;
-    }
-}
-   const noteData = {
-    title: noteTitle.value.trim(),
-    description: noteDescription.value.trim(),
-    category: noteCategory.value,
-    folder: noteFolder.value || null,
-    tags: [...new Set(
-    noteTags.value
-        .split(",")
-        .map(tag => tag.trim())
-        .filter(tag => tag !== "")
-)],
-reminderAt: reminderToggle.checked
-    ? new Date(`${reminderDate.value}T${reminderTime.value}`).toISOString()
-    : null,
-
-isReminderActive: reminderToggle.checked,
-checklist: formChecklist.map(item => ({
-    ...(item._id ? { _id: item._id } : {}),
-    text: item.text,
-    completed: Boolean(item.completed),
-    dueDate: item.dueDate || ""
-})),
-hasPendingAttachments: pendingFiles.length > 0
-
-};
-
-    if (!noteData.title || (!noteData.description && noteData.checklist.length === 0 && pendingFiles.length === 0)) {
-        alert("Please enter a title and a description, task, or attachment");
-        return;
-    }
-
-    try {
-        let response;
-
-        if (editingId) {
-            response = await fetch(`${API_URL}/${editingId}`, {
-                method: "PUT",
-                headers: {
-                    "Content-Type": "application/json"
-                },
-                body: JSON.stringify(noteData)
-            });
-        } else {
-            response = await fetch(API_URL, {
-                method: "POST",
-                headers: {
-                    "Content-Type": "application/json"
-                },
-                body: JSON.stringify(noteData)
-            });
+    if (!noteData.title || !hasContent) {
+        if (!isAutoSave) {
+            alert("Please enter a title and a description, task, or attachment");
         }
+        return null;
+    }
 
-        const savedNote = await response.json();
+    if (isAutoSave) {
+        setAutoSaveStatus("Saving...", "saving");
+    }
+
+    const saveTask = (async () => {
+        const isUpdate = Boolean(editingId);
+        const url = isUpdate ? `${API_URL}/${editingId}` : API_URL;
+        const method = isUpdate ? "PUT" : "POST";
+
+        const response = await fetch(url, {
+            method,
+            headers: {
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify(noteData)
+        });
+
+        let savedNote = await response.json();
 
         if (!response.ok) {
             throw new Error(savedNote.message || "Unable to save note");
         }
 
-        if (!editingId && pendingFiles.length > 0) {
-            await uploadAttachmentsToNote(savedNote._id, pendingFiles);
+        if (currentSession !== formSessionId) {
+            return savedNote;
         }
 
-        if (editingId) {
+        if (!isUpdate) {
+            editingId = savedNote._id;
+            formTitle.textContent = "Edit Note";
+        }
+
+        if (pendingFiles.length > 0) {
+            const filesToUpload = [...pendingFiles];
+            pendingFiles = [];
+            savedNote = await uploadAttachmentsToNote(savedNote._id, filesToUpload);
+        }
+
+        syncUpdatedNote(savedNote);
+        return savedNote;
+    })();
+
+    activeSavePromise = saveTask;
+
+    try {
+        const result = await saveTask;
+        if (currentSession === formSessionId && isAutoSave) {
+            setAutoSaveStatus("Saved ✓", "saved");
+        }
+        return result;
+    } catch (error) {
+        if (currentSession === formSessionId && isAutoSave) {
+            setAutoSaveStatus("Save failed", "error");
+        }
+        throw error;
+    } finally {
+        if (activeSavePromise === saveTask) {
+            activeSavePromise = null;
+        }
+    }
+}
+
+function scheduleAutoSave() {
+    if (noteFormContainer.classList.contains("hidden")) {
+        return;
+    }
+
+    const titleReady = noteTitle.value.trim().length > 0;
+    const bodyReady = Boolean(
+        noteDescription.value.trim() ||
+        formChecklist.length > 0 ||
+        pendingFiles.length > 0 ||
+        savedFormAttachments.length > 0
+    );
+
+    clearTimeout(autoSaveTimer);
+
+    if (!titleReady || !bodyReady) {
+        setAutoSaveStatus("");
+        return;
+    }
+
+    setAutoSaveStatus("Saving...", "saving");
+    const scheduledSession = formSessionId;
+
+    autoSaveTimer = setTimeout(() => {
+        if (scheduledSession !== formSessionId || noteFormContainer.classList.contains("hidden")) {
+            return;
+        }
+        performNoteSave(true).catch(() => {});
+    }, 1500);
+}
+
+[noteTitle, noteDescription, noteTags].forEach(el => {
+    el.addEventListener("input", scheduleAutoSave);
+});
+
+[noteCategory, noteFolder, reminderToggle, reminderDate, reminderTime].forEach(el => {
+    el.addEventListener("change", scheduleAutoSave);
+});
+
+noteForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    clearTimeout(autoSaveTimer);
+
+    if (reminderToggle.checked) {
+        if (!reminderDate.value || !reminderTime.value) {
+            showToast(
+                "Reminder Required",
+                "Please select both reminder date and time.",
+                "warning"
+            );
+            return;
+        }
+
+        const selectedReminder = new Date(
+            `${reminderDate.value}T${reminderTime.value}`
+        );
+
+        if (selectedReminder <= new Date()) {
+            showToast(
+                "Invalid Reminder",
+                "Please select a future date and time.",
+                "warning"
+            );
+            return;
+        }
+    }
+
+    const wasEditing = Boolean(editingId);
+
+    try {
+        const saved = await performNoteSave(false);
+        if (!saved) return;
+
+        if (wasEditing) {
             showToast("Note Updated", "Your changes have been saved.");
         } else {
             showToast("Note Created", "Your note has been saved successfully.");
         }
 
-noteForm.reset();
-formChecklist = [];
-pendingFiles = [];
-savedFormAttachments = [];
-renderFormChecklist();
-renderFormAttachments();
-newTaskDate.value = getTodayDateString();
-reminderFields.classList.add("hidden");
-noteFormContainer.classList.add("hidden");
-editingId = null;
+        formSessionId++;
+        noteForm.reset();
+        formChecklist = [];
+        pendingFiles = [];
+        savedFormAttachments = [];
+        renderFormChecklist();
+        renderFormAttachments();
+        setAutoSaveStatus("");
+        newTaskDate.value = getTodayDateString();
+        reminderFields.classList.add("hidden");
+        noteFormContainer.classList.add("hidden");
+        editingId = null;
 
-getNotes();   
-    
+        getNotes();
     } catch (error) {
+        setAutoSaveStatus("Save failed", "error");
         alert(error.message);
     }
 });
 
 function editNote(note) {
-
+    clearTimeout(autoSaveTimer);
+    formSessionId++;
     editingId = note._id;
 
     noteTitle.value = note.title;
@@ -1349,6 +1554,7 @@ function editNote(note) {
     noteCategory.value = note.category;
 
     formTitle.textContent = "Edit Note";
+    setAutoSaveStatus("");
     noteFormContainer.classList.remove("hidden");
     noteCategory.value = note.category;
     noteFolder.value = note.folder || "";
@@ -1781,6 +1987,40 @@ if (logoutBtn) {
     });
 }
 
+async function acceptPendingShareToken() {
+    const token = sessionStorage.getItem("pendingShareToken");
+    if (!token) return;
+
+    sessionStorage.removeItem("pendingShareToken");
+
+    if (window.location.search.includes("share=")) {
+        const cleanUrl = window.location.pathname;
+        window.history.replaceState({}, document.title, cleanUrl);
+    }
+
+    try {
+        const response = await fetch(`${API_URL}/share/accept`, {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify({ token })
+        });
+
+        const data = await response.json();
+
+        if (!response.ok) {
+            showToast("Share Link Error", data.message || "Unable to access shared note.", "error");
+            return;
+        }
+
+        await getNotes();
+        showToast("Shared Note Added", `"${data.note.title}" shared with you as ${data.role}.`);
+    } catch (error) {
+        showToast("Share Link Error", "Unable to open shared link.", "error");
+    }
+}
+
 async function checkLogin() {
     try {
         const response = await fetch("/api/auth/check");
@@ -1790,12 +2030,198 @@ async function checkLogin() {
             return;
         }
 
+        const data = await response.json();
+        currentUserId = data.userId;
+        displayNotes();
+        await acceptPendingShareToken();
     } catch (error) {
         window.location.href = "login.html";
     }
 }
 
 checkLogin();
+
+// Share Modal logic
+function openShareModal(note) {
+    currentShareNoteId = note._id;
+    shareEmailInput.value = "";
+    renderShareModal(note);
+    shareModal.classList.remove("hidden");
+}
+
+function renderShareModal(note) {
+    shareModalNoteName.textContent = note.title;
+
+    if (note.shareLink && note.shareLink.enabled && note.shareLink.token) {
+        shareLinkRole.value = note.shareLink.role || "viewer";
+        shareLinkInput.value = `${window.location.origin}/index.html?share=${note.shareLink.token}`;
+        shareLinkBox.classList.remove("hidden");
+        revokeShareLinkBtn.classList.remove("hidden");
+        generateShareLinkBtn.textContent = "Update Link";
+    } else {
+        shareLinkBox.classList.add("hidden");
+        revokeShareLinkBtn.classList.add("hidden");
+        shareLinkInput.value = "";
+        generateShareLinkBtn.textContent = "Create Link";
+    }
+
+    sharedUsersList.innerHTML = "";
+    const sharedUsers = note.sharedWith || [];
+
+    if (sharedUsers.length === 0) {
+        sharedUsersList.innerHTML = '<p class="share-empty-text">Not shared with anyone yet.</p>';
+        return;
+    }
+
+    sharedUsers.forEach(entry => {
+        const row = document.createElement("div");
+        row.className = "shared-user-row";
+
+        const info = document.createElement("div");
+        info.className = "shared-user-info";
+
+        const nameEl = document.createElement("div");
+        nameEl.className = "shared-user-name";
+        nameEl.textContent = entry.name || entry.email;
+
+        const emailEl = document.createElement("div");
+        emailEl.className = "shared-user-email";
+        emailEl.textContent = entry.email + (entry.viaLink ? " (via link)" : "");
+
+        info.append(nameEl, emailEl);
+
+        const controls = document.createElement("div");
+        controls.className = "shared-user-controls";
+
+        const roleSelect = document.createElement("select");
+        roleSelect.innerHTML = '<option value="viewer">Viewer</option><option value="editor">Editor</option>';
+        roleSelect.value = entry.role;
+        roleSelect.addEventListener("change", async () => {
+            try {
+                const res = await fetch(`${API_URL}/${note._id}/share/user/${entry.user}`, {
+                    method: "PATCH",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ role: roleSelect.value })
+                });
+                const updated = await res.json();
+                if (!res.ok) throw new Error(updated.message || "Failed to update role");
+                syncUpdatedNote(updated);
+                showToast("Permission Updated", `${entry.email} is now ${roleSelect.value}.`);
+            } catch (err) {
+                showToast("Error", err.message, "error");
+            }
+        });
+
+        const revokeBtn = document.createElement("button");
+        revokeBtn.type = "button";
+        revokeBtn.className = "share-revoke-btn";
+        revokeBtn.textContent = "Revoke";
+        revokeBtn.addEventListener("click", async () => {
+            try {
+                const res = await fetch(`${API_URL}/${note._id}/share/user/${entry.user}`, {
+                    method: "DELETE"
+                });
+                const updated = await res.json();
+                if (!res.ok) throw new Error(updated.message || "Failed to revoke access");
+                syncUpdatedNote(updated);
+                showToast("Access Revoked", `Removed ${entry.email}.`, "delete");
+            } catch (err) {
+                showToast("Error", err.message, "error");
+            }
+        });
+
+        controls.append(roleSelect, revokeBtn);
+        row.append(info, controls);
+        sharedUsersList.appendChild(row);
+    });
+}
+
+closeShareModal.addEventListener("click", () => {
+    shareModal.classList.add("hidden");
+    currentShareNoteId = null;
+});
+
+shareModal.addEventListener("click", (event) => {
+    if (event.target === shareModal) {
+        shareModal.classList.add("hidden");
+        currentShareNoteId = null;
+    }
+});
+
+shareEmailBtn.addEventListener("click", async () => {
+    if (!currentShareNoteId) return;
+    const email = shareEmailInput.value.trim();
+    if (!email) {
+        showToast("Email Required", "Enter a collaborator's email.", "warning");
+        return;
+    }
+
+    try {
+        const res = await fetch(`${API_URL}/${currentShareNoteId}/share/email`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ email, role: shareEmailRole.value })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.message || "Unable to share note");
+        shareEmailInput.value = "";
+        syncUpdatedNote(data);
+        showToast("Note Shared", `Shared with ${email} as ${shareEmailRole.value}.`);
+    } catch (err) {
+        showToast("Share Failed", err.message, "error");
+    }
+});
+
+generateShareLinkBtn.addEventListener("click", async () => {
+    if (!currentShareNoteId) return;
+    try {
+        const res = await fetch(`${API_URL}/${currentShareNoteId}/share/link`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ role: shareLinkRole.value })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.message || "Unable to create share link");
+        syncUpdatedNote(data);
+        showToast("Share Link Ready", `Link active with ${shareLinkRole.value} permission.`);
+    } catch (err) {
+        showToast("Error", err.message, "error");
+    }
+});
+
+revokeShareLinkBtn.addEventListener("click", async () => {
+    if (!currentShareNoteId) return;
+    try {
+        const res = await fetch(`${API_URL}/${currentShareNoteId}/share/link`, {
+            method: "DELETE"
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.message || "Unable to revoke share link");
+        syncUpdatedNote(data);
+        showToast("Link Revoked", "The share link has been disabled.", "delete");
+    } catch (err) {
+        showToast("Error", err.message, "error");
+    }
+});
+
+copyShareLinkBtn.addEventListener("click", async () => {
+    if (!shareLinkInput.value) return;
+    try {
+        await navigator.clipboard.writeText(shareLinkInput.value);
+        showToast("Link Copied", "Share link copied to clipboard.");
+    } catch (_) {
+        shareLinkInput.select();
+        document.execCommand("copy");
+        showToast("Link Copied", "Share link copied to clipboard.");
+    }
+});
+
+// Keep shared notes synced in real time when not actively typing in the form
+setInterval(() => {
+    if (currentUserId && noteFormContainer.classList.contains("hidden")) {
+        getNotes();
+    }
+}, 10000);
 const customModal = document.getElementById("customModal");
 
 customModal.addEventListener("click", (event) => {
@@ -2228,9 +2654,43 @@ function updateDailyTaskCount() {
     dailyTaskCount.textContent = `${stats.completed}/${stats.total}`;
 }
 
+function formatDailyDateLabel(dateStr) {
+    const today = getTodayDateString();
+    if (dateStr === today) return "Today";
+
+    const [year, month, day] = dateStr.split("-").map(Number);
+    const selected = new Date(year, month - 1, day);
+    const now = new Date();
+    const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const diffDays = Math.round((selected - todayStart) / (1000 * 60 * 60 * 24));
+
+    if (diffDays === 1) return "Tomorrow";
+    if (diffDays === -1) return "Yesterday";
+
+    return selected.toLocaleDateString(undefined, {
+        weekday: "short",
+        month: "short",
+        day: "numeric"
+    });
+}
+
 function renderDailyTasksDashboard() {
-    const selectedDate = dailyDatePicker.value || getTodayDateString();
+    const today = getTodayDateString();
+    const selectedDate = dailyDatePicker.value || today;
     dailyDatePicker.value = selectedDate;
+
+    const dateLabel = formatDailyDateLabel(selectedDate);
+    if (dailyDateLabel) {
+        dailyDateLabel.textContent = dateLabel;
+    }
+    if (dailyTodayBtn) {
+        dailyTodayBtn.classList.toggle("hidden", selectedDate === today);
+    }
+    if (dailyTasksSubtitle) {
+        dailyTasksSubtitle.textContent = selectedDate === today
+            ? "Tasks assigned to Today appear here automatically."
+            : `Tasks assigned to ${dateLabel} (${selectedDate}) appear here automatically.`;
+    }
 
     const dailyGroups = [];
     const allTasks = [];
@@ -2278,15 +2738,20 @@ function renderDailyTasksDashboard() {
         countEl.textContent = `${noteStats.completed}/${noteStats.total} completed (${noteStats.percent}%)`;
         titleWrap.append(titleEl, countEl);
 
-        const openBtn = document.createElement("button");
-        openBtn.type = "button";
-        openBtn.className = "reminder-view-btn";
-        openBtn.textContent = "Edit Note";
-        openBtn.addEventListener("click", () => {
-            showNotesPage();
-            editNote(note);
-        });
-        header.append(titleWrap, openBtn);
+        const canEditDaily = getNoteRole(note) !== "viewer";
+        if (canEditDaily) {
+            const openBtn = document.createElement("button");
+            openBtn.type = "button";
+            openBtn.className = "reminder-view-btn";
+            openBtn.textContent = "Edit Note";
+            openBtn.addEventListener("click", () => {
+                showNotesPage();
+                editNote(note);
+            });
+            header.append(titleWrap, openBtn);
+        } else {
+            header.append(titleWrap);
+        }
         const progressBar = document.createElement("div");
         progressBar.className = "checklist-progress-bar";
         const progressFill = document.createElement("div");
@@ -2300,7 +2765,7 @@ function renderDailyTasksDashboard() {
         tasks.forEach(item => {
             const li = createChecklistItemElement(
                 item,
-                getSavedTaskHandlers(note._id, item._id, renderDailyTasksDashboard)
+                getSavedTaskHandlers(note._id, item._id, renderDailyTasksDashboard, !canEditDaily)
             );
             listEl.appendChild(li);
         });

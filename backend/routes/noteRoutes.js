@@ -1,9 +1,37 @@
 const express = require("express");
 const fs = require("fs");
 const path = require("path");
+const crypto = require("crypto");
 const router = express.Router();
 const Note = require("../models/Note");
+const User = require("../models/User");
+const transporter = require("../config/mailer");
 const { uploadsDir, handleAttachmentUpload } = require("../middleware/uploadMiddleware");
+
+function getUserAccess(note, userId) {
+    if (!note.user) {
+        return { isOwner: true, canEdit: true, canView: true, role: "owner" };
+    }
+
+    if (userId && note.user.toString() === userId.toString()) {
+        return { isOwner: true, canEdit: true, canView: true, role: "owner" };
+    }
+
+    const shareEntry = (note.sharedWith || []).find(
+        entry => entry.user && userId && entry.user.toString() === userId.toString()
+    );
+
+    if (!shareEntry) {
+        return { isOwner: false, canEdit: false, canView: false, role: null };
+    }
+
+    return {
+        isOwner: false,
+        canEdit: shareEntry.role === "editor",
+        canView: true,
+        role: shareEntry.role
+    };
+}
 
 function deleteFileFromDisk(filename) {
     if (!filename) return;
@@ -73,9 +101,68 @@ router.post("/", async (req, res) => {
     }
 });
 
+router.post("/share/accept", async (req, res) => {
+    try {
+        const token = typeof req.body.token === "string" ? req.body.token.trim() : "";
+
+        if (!token) {
+            return res.status(400).json({ message: "Share token is required" });
+        }
+
+        const note = await Note.findOne({
+            "shareLink.token": token,
+            "shareLink.enabled": true
+        });
+
+        if (!note) {
+            return res.status(404).json({ message: "Share link is invalid or has been revoked" });
+        }
+
+        const user = await User.findById(req.session.userId);
+        if (!user) {
+            return res.status(401).json({ message: "User not found" });
+        }
+
+        if (note.user && note.user.toString() === user._id.toString()) {
+            return res.json({ note, role: "owner" });
+        }
+
+        const existingShare = note.sharedWith.find(
+            entry => entry.user.toString() === user._id.toString()
+        );
+
+        const linkRole = note.shareLink.role === "editor" ? "editor" : "viewer";
+
+        if (existingShare) {
+            if (linkRole === "editor" && existingShare.role === "viewer") {
+                existingShare.role = "editor";
+            }
+        } else {
+            note.sharedWith.push({
+                user: user._id,
+                email: user.email,
+                name: user.name,
+                role: linkRole,
+                viaLink: true
+            });
+        }
+
+        await note.save();
+        res.json({ note, role: existingShare ? existingShare.role : linkRole });
+    } catch (err) {
+        res.status(400).json({ message: err.message });
+    }
+});
+
 router.get("/", async (req, res) => {
-    try{
-        const notes = await Note.find().sort({ isPinned: -1, updatedAt: -1 });
+    try {
+        const notes = await Note.find({
+            $or: [
+                { user: req.session.userId },
+                { "sharedWith.user": req.session.userId },
+                { user: null }
+            ]
+        }).sort({ isPinned: -1, updatedAt: -1 });
         res.json(notes);
     } catch (err) {
         res.status(500).json({ message: err.message });
@@ -87,6 +174,11 @@ router.get("/:id", async (req, res) => {
 
         if (!note) {
             return res.status(404).json({ message: "Note not found" });
+        }
+
+        const access = getUserAccess(note, req.session.userId);
+        if (!access.canView) {
+            return res.status(403).json({ message: "You do not have access to this note" });
         }
 
         res.json(note);
@@ -103,6 +195,11 @@ router.put("/:id", async (req, res) => {
             return res.status(404).json({ message: "Note not found" });
         }
 
+        const access = getUserAccess(existingNote, req.session.userId);
+        if (!access.canEdit) {
+            return res.status(403).json({ message: "You only have view permission for this note" });
+        }
+
         const updateData = {
             ...req.body
         };
@@ -111,6 +208,8 @@ router.put("/:id", async (req, res) => {
         delete updateData.reminderUser;
         delete updateData.reminderEmailSent;
         delete updateData.attachments;
+        delete updateData.sharedWith;
+        delete updateData.shareLink;
 
         if (!existingNote.user && req.session.userId) {
             updateData.user = req.session.userId;
@@ -169,11 +268,18 @@ router.put("/:id", async (req, res) => {
 
 router.delete("/:id", async (req, res) => {
     try {
-        const note = await Note.findByIdAndDelete(req.params.id);
+        const existingNote = await Note.findById(req.params.id);
 
-        if (!note) {
+        if (!existingNote) {
             return res.status(404).json({ message: "Note not found" });
         }
+
+        const access = getUserAccess(existingNote, req.session.userId);
+        if (!access.isOwner) {
+            return res.status(403).json({ message: "Only the note owner can delete this note" });
+        }
+
+        const note = await Note.findByIdAndDelete(req.params.id);
 
         if (Array.isArray(note.attachments)) {
             note.attachments.forEach(att => deleteFileFromDisk(att.filename));
@@ -191,6 +297,9 @@ router.patch("/:id/pin", async (req, res) => {
         if (!note) {
             return res.status(404).json({ message: "Note not found" });
         }
+        if (!getUserAccess(note, req.session.userId).canEdit) {
+            return res.status(403).json({ message: "You only have view permission for this note" });
+        }
         note.isPinned = !note.isPinned;
         await note.save();
 
@@ -206,6 +315,10 @@ router.patch("/:id/favorite", async (req, res) => {
 
         if (!note) {
             return res.status(404).json({ message: "Note not found" });
+        }
+
+        if (!getUserAccess(note, req.session.userId).canEdit) {
+            return res.status(403).json({ message: "You only have view permission for this note" });
         }
 
         note.isFavorite = !note.isFavorite;
@@ -225,6 +338,10 @@ router.patch("/:id/archive", async (req, res) => {
             return res.status(404).json({ message: "Note not found" });
         }
 
+        if (!getUserAccess(note, req.session.userId).canEdit) {
+            return res.status(403).json({ message: "You only have view permission for this note" });
+        }
+
         note.isArchived = !note.isArchived;
         await note.save();
 
@@ -233,8 +350,6 @@ router.patch("/:id/archive", async (req, res) => {
         res.status(400).json({ message: err.message });
     }
 });
-
-// Checklist routes
 router.post("/:id/checklist", async (req, res) => {
     try {
         const text = typeof req.body.text === "string" ? req.body.text.trim() : "";
@@ -249,6 +364,9 @@ router.post("/:id/checklist", async (req, res) => {
             return res.status(404).json({ message: "Note not found" });
         }
 
+        if (!getUserAccess(note, req.session.userId).canEdit) {
+            return res.status(403).json({ message: "You only have view permission for this note" });
+        }
         note.checklist.push({
             text,
             completed: Boolean(req.body.completed),
@@ -261,13 +379,16 @@ router.post("/:id/checklist", async (req, res) => {
         res.status(400).json({ message: err.message });
     }
 });
-
 router.patch("/:id/checklist/:taskId", async (req, res) => {
     try {
         const note = await Note.findById(req.params.id);
 
         if (!note) {
             return res.status(404).json({ message: "Note not found" });
+        }
+
+        if (!getUserAccess(note, req.session.userId).canEdit) {
+            return res.status(403).json({ message: "You only have view permission for this note" });
         }
 
         const task = note.checklist.id(req.params.taskId);
@@ -300,13 +421,16 @@ router.patch("/:id/checklist/:taskId", async (req, res) => {
         res.status(400).json({ message: err.message });
     }
 });
-
 router.delete("/:id/checklist/:taskId", async (req, res) => {
     try {
         const note = await Note.findById(req.params.id);
 
         if (!note) {
             return res.status(404).json({ message: "Note not found" });
+        }
+
+        if (!getUserAccess(note, req.session.userId).canEdit) {
+            return res.status(403).json({ message: "You only have view permission for this note" });
         }
 
         const task = note.checklist.id(req.params.taskId);
@@ -335,6 +459,10 @@ router.post("/:id/attachments", handleAttachmentUpload, async (req, res) => {
             return res.status(404).json({ message: "Note not found" });
         }
 
+        if (!getUserAccess(note, req.session.userId).canEdit) {
+            req.files.forEach(file => deleteFileFromDisk(file.filename));
+            return res.status(403).json({ message: "You only have view permission for this note" });
+        }
         req.files.forEach(file => {
             note.attachments.push({
                 originalName: file.originalname,
@@ -361,6 +489,10 @@ router.get("/:id/attachments/:attachmentId", async (req, res) => {
 
         if (!note) {
             return res.status(404).json({ message: "Note not found" });
+        }
+
+        if (!getUserAccess(note, req.session.userId).canView) {
+            return res.status(403).json({ message: "You do not have access to this attachment" });
         }
 
         const attachment = note.attachments.id(req.params.attachmentId);
@@ -396,6 +528,10 @@ router.delete("/:id/attachments/:attachmentId", async (req, res) => {
             return res.status(404).json({ message: "Note not found" });
         }
 
+        if (!getUserAccess(note, req.session.userId).canEdit) {
+            return res.status(403).json({ message: "You only have view permission for this note" });
+        }
+
         const attachment = note.attachments.id(req.params.attachmentId);
 
         if (!attachment) {
@@ -407,6 +543,182 @@ router.delete("/:id/attachments/:attachmentId", async (req, res) => {
         await note.save();
         deleteFileFromDisk(filename);
 
+        res.json(note);
+    } catch (err) {
+        res.status(400).json({ message: err.message });
+    }
+});
+// Note sharing routes (owner only)
+router.post("/:id/share/email", async (req, res) => {
+    try {
+        const email = typeof req.body.email === "string" ? req.body.email.trim().toLowerCase() : "";
+        const role = req.body.role === "editor" ? "editor" : "viewer";
+
+        if (!email) {
+            return res.status(400).json({ message: "Email address is required" });
+        }
+
+        const note = await Note.findById(req.params.id);
+        if (!note) {
+            return res.status(404).json({ message: "Note not found" });
+        }
+
+        if (!getUserAccess(note, req.session.userId).isOwner) {
+            return res.status(403).json({ message: "Only the note owner can share this note" });
+        }
+
+        const targetUser = await User.findOne({ email });
+        if (!targetUser) {
+            return res.status(404).json({ message: "No registered user found with that email" });
+        }
+
+        if (note.user && targetUser._id.toString() === note.user.toString()) {
+            return res.status(400).json({ message: "You already own this note" });
+        }
+
+        const existing = note.sharedWith.find(
+            entry => entry.user.toString() === targetUser._id.toString()
+        );
+
+        if (existing) {
+            existing.role = role;
+            existing.viaLink = false;
+        } else {
+            note.sharedWith.push({
+                user: targetUser._id,
+                email: targetUser.email,
+                name: targetUser.name,
+                role,
+                viaLink: false
+            });
+        }
+
+        await note.save();
+
+        if (process.env.EMAIL_USER && process.env.EMAIL_PASS) {
+            const owner = await User.findById(req.session.userId);
+            const ownerName = owner ? owner.name : "A user";
+            const port = process.env.PORT || 5000;
+            const noteLink = `http://localhost:${port}/index.html`;
+
+            try {
+                await transporter.sendMail({
+                    from: `"Notes App" <${process.env.EMAIL_USER}>`,
+                    to: targetUser.email,
+                    subject: `${ownerName} shared a note with you: ${note.title}`,
+                    text: `Hello ${targetUser.name},\n\n${ownerName} shared the note "${note.title}" with you as ${role}.\n\nLog in to view it: ${noteLink}\n\n- Notes App`
+                });
+            } catch (mailErr) {
+                console.log("Share notification email skipped:", mailErr.message);
+            }
+        }
+
+        res.json(note);
+    } catch (err) {
+        res.status(400).json({ message: err.message });
+    }
+});
+
+router.patch("/:id/share/user/:userId", async (req, res) => {
+    try {
+        const role = req.body.role === "editor" ? "editor" : "viewer";
+        const note = await Note.findById(req.params.id);
+
+        if (!note) {
+            return res.status(404).json({ message: "Note not found" });
+        }
+
+        if (!getUserAccess(note, req.session.userId).isOwner) {
+            return res.status(403).json({ message: "Only the note owner can update permissions" });
+        }
+
+        const entry = note.sharedWith.find(
+            item => item.user.toString() === req.params.userId
+        );
+
+        if (!entry) {
+            return res.status(404).json({ message: "Shared user not found" });
+        }
+
+        entry.role = role;
+        await note.save();
+        res.json(note);
+    } catch (err) {
+        res.status(400).json({ message: err.message });
+    }
+});
+
+router.delete("/:id/share/user/:userId", async (req, res) => {
+    try {
+        const note = await Note.findById(req.params.id);
+
+        if (!note) {
+            return res.status(404).json({ message: "Note not found" });
+        }
+
+        if (!getUserAccess(note, req.session.userId).isOwner) {
+            return res.status(403).json({ message: "Only the note owner can revoke access" });
+        }
+
+        note.sharedWith = note.sharedWith.filter(
+            item => item.user.toString() !== req.params.userId
+        );
+
+        await note.save();
+        res.json(note);
+    } catch (err) {
+        res.status(400).json({ message: err.message });
+    }
+});
+
+router.post("/:id/share/link", async (req, res) => {
+    try {
+        const role = req.body.role === "editor" ? "editor" : "viewer";
+        const note = await Note.findById(req.params.id);
+
+        if (!note) {
+            return res.status(404).json({ message: "Note not found" });
+        }
+
+        if (!getUserAccess(note, req.session.userId).isOwner) {
+            return res.status(403).json({ message: "Only the note owner can manage share links" });
+        }
+
+        const needNewToken = !note.shareLink?.token || req.body.regenerate;
+        note.shareLink = {
+            token: needNewToken ? crypto.randomBytes(24).toString("hex") : note.shareLink.token,
+            enabled: true,
+            role
+        };
+
+        await note.save();
+        res.json(note);
+    } catch (err) {
+        res.status(400).json({ message: err.message });
+    }
+});
+
+router.delete("/:id/share/link", async (req, res) => {
+    try {
+        const note = await Note.findById(req.params.id);
+
+        if (!note) {
+            return res.status(404).json({ message: "Note not found" });
+        }
+
+        if (!getUserAccess(note, req.session.userId).isOwner) {
+            return res.status(403).json({ message: "Only the note owner can revoke share links" });
+        }
+
+        note.shareLink = {
+            token: null,
+            enabled: false,
+            role: "viewer"
+        };
+
+        note.sharedWith = note.sharedWith.filter(entry => !entry.viaLink);
+
+        await note.save();
         res.json(note);
     } catch (err) {
         res.status(400).json({ message: err.message });

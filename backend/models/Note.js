@@ -111,6 +111,50 @@ const noteSchema = new mongoose.Schema({
     attachments: {
         type: [attachmentSchema],
         default: []
+    },
+    sharedWith: {
+        type: [
+            {
+                user: {
+                    type: mongoose.Schema.Types.ObjectId,
+                    ref: "User",
+                    required: true
+                },
+                email: {
+                    type: String,
+                    required: true
+                },
+                name: {
+                    type: String,
+                    default: ""
+                },
+                role: {
+                    type: String,
+                    enum: ["viewer", "editor"],
+                    default: "viewer"
+                },
+                viaLink: {
+                    type: Boolean,
+                    default: false
+                }
+            }
+        ],
+        default: []
+    },
+    shareLink: {
+        token: {
+            type: String,
+            default: null
+        },
+        enabled: {
+            type: Boolean,
+            default: false
+        },
+        role: {
+            type: String,
+            enum: ["viewer", "editor"],
+            default: "viewer"
+        }
     }
 }, {
     timestamps: true
