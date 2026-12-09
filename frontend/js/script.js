@@ -68,13 +68,50 @@ const shareLinkBox = document.getElementById("shareLinkBox");
 const shareLinkInput = document.getElementById("shareLinkInput");
 const copyShareLinkBtn = document.getElementById("copyShareLinkBtn");
 const sharedUsersList = document.getElementById("sharedUsersList");
+const emptyTrashBtn = document.getElementById("emptyTrashBtn");
+const showAllNotesBtn = document.getElementById("showAllNotesBtn");
+const versionHistoryModal = document.getElementById("versionHistoryModal");
+const closeVersionModal = document.getElementById("closeVersionModal");
+const versionModalNoteName = document.getElementById("versionModalNoteName");
+const versionsList = document.getElementById("versionsList");
+const adminNav = document.getElementById("adminNav");
+const adminDashboard = document.getElementById("adminDashboard");
+const adminRefreshBtn = document.getElementById("adminRefreshBtn");
+const adminStatUsers = document.getElementById("adminStatUsers");
+const adminStatUsersSub = document.getElementById("adminStatUsersSub");
+const adminStatNotes = document.getElementById("adminStatNotes");
+const adminStatNotesSub = document.getElementById("adminStatNotesSub");
+const adminStatShared = document.getElementById("adminStatShared");
+const adminStatRemindersSub = document.getElementById("adminStatRemindersSub");
+const adminStatAttachments = document.getElementById("adminStatAttachments");
+const adminStatStorageSub = document.getElementById("adminStatStorageSub");
+const adminUsersPanel = document.getElementById("adminUsersPanel");
+const adminActivitiesPanel = document.getElementById("adminActivitiesPanel");
+const adminNotesPanel = document.getElementById("adminNotesPanel");
+const adminUserSearch = document.getElementById("adminUserSearch");
+const adminUserRoleFilter = document.getElementById("adminUserRoleFilter");
+const adminUserStatusFilter = document.getElementById("adminUserStatusFilter");
+const adminUsersTableBody = document.getElementById("adminUsersTableBody");
+const adminActivitySearch = document.getElementById("adminActivitySearch");
+const adminActivityCategoryFilter = document.getElementById("adminActivityCategoryFilter");
+const adminActivityList = document.getElementById("adminActivityList");
+const adminNotesSearch = document.getElementById("adminNotesSearch");
+const adminNotesTableBody = document.getElementById("adminNotesTableBody");
+const appContainer = document.getElementById("appContainer");
+const sidebar = document.getElementById("sidebar");
+const sidebarBackdrop = document.getElementById("sidebarBackdrop");
+const sidebarToggleBtn = document.getElementById("sidebarToggleBtn");
+const sidebarCloseBtn = document.getElementById("sidebarCloseBtn");
 
 let notes = [];
 let folders = [];
 let editingId = null;
 let currentUserId = null;
+let currentUserRole = "user";
 let currentShareNoteId = null;
+let currentVersionNoteId = null;
 let currentReminderNoteId = null;
+let adminDataCache = { users: [], recentNotes: [], activities: [] };
 let currentFilter = "all";
 let formChecklist = [];
 let pendingFiles = [];
@@ -119,8 +156,14 @@ function showNotesPage() {
     document.getElementById("notesPage").classList.remove("hidden");
     document.getElementById("remindersDashboard").classList.add("hidden");
     dailyTasksDashboard.classList.add("hidden");
+    if (adminDashboard) {
+        adminDashboard.classList.add("hidden");
+    }
     document.getElementById("remindersNav").classList.remove("active");
     dailyTasksNav.classList.remove("active");
+    if (adminNav) {
+        adminNav.classList.remove("active");
+    }
 }
 
 function syncUpdatedNote(updatedNote) {
@@ -718,7 +761,7 @@ function resetCustomModal() {
     modalConfirmBtn.textContent = "Create";
 }
 
-function openDeleteConfirmModal(title, message, onConfirm) {
+function openDeleteConfirmModal(title, message, onConfirm, confirmText = "Delete") {
     const modal = document.getElementById("customModal");
     const modalBox = document.getElementById("customModalBox");
     const deleteIcon = document.getElementById("deleteModalIcon");
@@ -731,7 +774,7 @@ function openDeleteConfirmModal(title, message, onConfirm) {
     modalTitle.textContent = title;
     modalMessage.textContent = message;
     modalInput.style.display = "none";
-    modalConfirmBtn.textContent = "Delete";
+    modalConfirmBtn.textContent = confirmText;
     modalConfirmBtn.style.background = "#dc2626";
     modalBox.classList.add("is-delete-modal");
     deleteIcon.classList.remove("hidden");
@@ -977,25 +1020,45 @@ function displayNotes() {
     );
 });
 
-    if (currentFilter === "archived") {
-    filteredNotes = filteredNotes.filter(note => note.isArchived);
-} else {
-    filteredNotes = filteredNotes.filter(note => !note.isArchived);
+    if (currentFilter === "trash") {
+        filteredNotes = filteredNotes.filter(note => note.isTrashed);
+    } else if (currentFilter.startsWith("single-")) {
+        const targetId = currentFilter.replace("single-", "");
+        filteredNotes = filteredNotes.filter(note => !note.isTrashed && note._id === targetId);
+    } else {
+        filteredNotes = filteredNotes.filter(note => !note.isTrashed);
 
-    if (currentFilter === "favorite") {
-        filteredNotes = filteredNotes.filter(note => note.isFavorite);
-    } else if (currentFilter === "pinned") {
-        filteredNotes = filteredNotes.filter(note => note.isPinned);
-    } else if (currentFilter.startsWith("folder-")) {
-        const folderId = currentFilter.replace("folder-", "");
+        if (currentFilter === "archived") {
+            filteredNotes = filteredNotes.filter(note => note.isArchived);
+        } else {
+            filteredNotes = filteredNotes.filter(note => !note.isArchived);
 
-        filteredNotes = filteredNotes.filter(note => {
-            return note.folder && note.folder.toString() === folderId;
-        });
-    } else if (currentFilter !== "all") {
-        filteredNotes = filteredNotes.filter(note => note.category === currentFilter);
+            if (currentFilter === "favorite") {
+                filteredNotes = filteredNotes.filter(note => note.isFavorite);
+            } else if (currentFilter === "pinned") {
+                filteredNotes = filteredNotes.filter(note => note.isPinned);
+            } else if (currentFilter.startsWith("folder-")) {
+                const folderId = currentFilter.replace("folder-", "");
+
+                filteredNotes = filteredNotes.filter(note => {
+                    return note.folder && note.folder.toString() === folderId;
+                });
+            } else if (currentFilter !== "all") {
+                filteredNotes = filteredNotes.filter(note => note.category === currentFilter);
+            }
+        }
     }
-}
+
+    if (showAllNotesBtn) {
+        showAllNotesBtn.classList.toggle("hidden", !currentFilter.startsWith("single-"));
+    }
+
+    if (emptyTrashBtn) {
+        emptyTrashBtn.classList.toggle(
+            "hidden",
+            currentFilter !== "trash" || filteredNotes.length === 0
+        );
+    }
 
     filteredNotes.sort((a, b) => {
         return Number(b.isPinned) - Number(a.isPinned);
@@ -1090,7 +1153,7 @@ if (note.checklist && note.checklist.length > 0) {
     note.checklist.forEach(item => {
         const li = createChecklistItemElement(
             item,
-            getSavedTaskHandlers(note._id, item._id, displayNotes, note.isArchived || !canEdit)
+            getSavedTaskHandlers(note._id, item._id, displayNotes, note.isArchived || note.isTrashed || !canEdit)
         );
 
         listEl.appendChild(li);
@@ -1098,7 +1161,7 @@ if (note.checklist && note.checklist.length > 0) {
 
     checklistBox.append(checklistHeader, progressBar, listEl);
 
-    if (!note.isArchived && canEdit) {
+    if (!note.isArchived && !note.isTrashed && canEdit) {
         const quickAddRow = document.createElement("div");
         quickAddRow.className = "card-task-add";
 
@@ -1160,7 +1223,7 @@ if (note.attachments && note.attachments.length > 0) {
         const el = createAttachmentItem(att, {
             noteId: note._id,
             isPending: false,
-            readOnly: note.isArchived || !canEdit
+            readOnly: note.isArchived || note.isTrashed || !canEdit
         });
         attList.appendChild(el);
     });
@@ -1190,58 +1253,81 @@ if (note.tags && note.tags.length > 0) {
         const actions = document.createElement("div");
         actions.className = "note-actions";
 
-        if (canEdit) {
-            const editBtn = document.createElement("button");
-            editBtn.textContent = "Edit";
-            editBtn.addEventListener("click", () => editNote(note));
+        if (note.isTrashed) {
+            if (isOwner) {
+                const restoreTrashBtn = document.createElement("button");
+                restoreTrashBtn.textContent = "Restore";
+                restoreTrashBtn.addEventListener("click", () => restoreFromTrash(note._id));
 
-            const pinBtn = document.createElement("button");
-            pinBtn.textContent = note.isPinned ? "Unpin" : "Pin";
-            pinBtn.addEventListener("click", () => togglePin(note._id));
+                const permanentDeleteBtn = document.createElement("button");
+                permanentDeleteBtn.textContent = "Delete Forever";
+                permanentDeleteBtn.className = "danger-action-btn";
+                permanentDeleteBtn.addEventListener("click", () => permanentlyDeleteNote(note._id));
 
-            const favoriteBtn = document.createElement("button");
-            favoriteBtn.textContent = note.isFavorite ? "Unfavorite" : "Favorite";
-            favoriteBtn.addEventListener("click", () => toggleFavorite(note._id));
+                actions.append(restoreTrashBtn, permanentDeleteBtn);
+            }
+        } else {
+            const historyBtn = document.createElement("button");
+            historyBtn.textContent = "History";
+            historyBtn.addEventListener("click", () => openVersionHistory(note));
 
-            const archiveBtn = document.createElement("button");
-            archiveBtn.textContent = note.isArchived ? "Restore" : "Archive";
-            archiveBtn.addEventListener("click", () => toggleArchive(note._id));
+            if (canEdit) {
+                const editBtn = document.createElement("button");
+                editBtn.textContent = "Edit";
+                editBtn.addEventListener("click", () => editNote(note));
 
-            if (note.isArchived) {
-                if (isOwner) {
-                    const deleteBtn = document.createElement("button");
-                    deleteBtn.textContent = "Delete";
-                    deleteBtn.addEventListener("click", () => deleteNote(note._id));
-                    actions.append(deleteBtn, archiveBtn);
+                const pinBtn = document.createElement("button");
+                pinBtn.textContent = note.isPinned ? "Unpin" : "Pin";
+                pinBtn.addEventListener("click", () => togglePin(note._id));
+
+                const favoriteBtn = document.createElement("button");
+                favoriteBtn.textContent = note.isFavorite ? "Unfavorite" : "Favorite";
+                favoriteBtn.addEventListener("click", () => toggleFavorite(note._id));
+
+                const archiveBtn = document.createElement("button");
+                archiveBtn.textContent = note.isArchived ? "Restore" : "Archive";
+                archiveBtn.addEventListener("click", () => toggleArchive(note._id));
+
+                if (note.isArchived) {
+                    if (isOwner) {
+                        const deleteBtn = document.createElement("button");
+                        deleteBtn.textContent = "Delete";
+                        deleteBtn.addEventListener("click", () => deleteNote(note._id));
+                        actions.append(historyBtn, deleteBtn, archiveBtn);
+                    } else {
+                        actions.append(historyBtn, archiveBtn);
+                    }
                 } else {
-                    actions.append(archiveBtn);
+                    actions.append(editBtn);
+
+                    if (!note.checklist || note.checklist.length === 0) {
+                        const checklistBtn = document.createElement("button");
+                        checklistBtn.textContent = "+ Checklist";
+                        checklistBtn.addEventListener("click", () => {
+                            editNote(note);
+                            newTaskInput.focus();
+                        });
+                        actions.append(checklistBtn);
+                    }
+
+                    actions.append(historyBtn);
+
+                    if (isOwner) {
+                        const shareBtn = document.createElement("button");
+                        shareBtn.textContent = "Share";
+                        shareBtn.addEventListener("click", () => openShareModal(note));
+
+                        const deleteBtn = document.createElement("button");
+                        deleteBtn.textContent = "Delete";
+                        deleteBtn.addEventListener("click", () => deleteNote(note._id));
+
+                        actions.append(shareBtn, deleteBtn);
+                    }
+
+                    actions.append(pinBtn, favoriteBtn, archiveBtn);
                 }
             } else {
-                actions.append(editBtn);
-
-                if (!note.checklist || note.checklist.length === 0) {
-                    const checklistBtn = document.createElement("button");
-                    checklistBtn.textContent = "+ Checklist";
-                    checklistBtn.addEventListener("click", () => {
-                        editNote(note);
-                        newTaskInput.focus();
-                    });
-                    actions.append(checklistBtn);
-                }
-
-                if (isOwner) {
-                    const shareBtn = document.createElement("button");
-                    shareBtn.textContent = "Share";
-                    shareBtn.addEventListener("click", () => openShareModal(note));
-
-                    const deleteBtn = document.createElement("button");
-                    deleteBtn.textContent = "Delete";
-                    deleteBtn.addEventListener("click", () => deleteNote(note._id));
-
-                    actions.append(shareBtn, deleteBtn);
-                }
-
-                actions.append(pinBtn, favoriteBtn, archiveBtn);
+                actions.append(historyBtn);
             }
         }
 
@@ -1592,33 +1678,285 @@ async function deleteNote(id) {
     const noteTitle = note ? note.title : "this note";
 
     openDeleteConfirmModal(
-        "Delete Note?",
-        `Are you sure you want to delete "${noteTitle}"? This action cannot be undone.`,
+        "Move to Trash?",
+        `Move "${noteTitle}" to Trash? You can restore it or delete it permanently from Trash.`,
+        async (modalMessage) => {
+            try {
+                const response = await fetch(`${API_URL}/${id}/trash`, {
+                    method: "PATCH"
+                });
+
+                const data = await response.json();
+
+                if (!response.ok) {
+                    throw new Error(data.message || "Unable to move note to Trash");
+                }
+
+                resetCustomModal();
+
+                if (editingId === id) {
+                    noteFormContainer.classList.add("hidden");
+                    editingId = null;
+                }
+
+                await getNotes();
+
+                showToast(
+                    "Moved to Trash",
+                    `"${noteTitle}" was moved to Trash.`,
+                    "info"
+                );
+            } catch (error) {
+                modalMessage.textContent = error.message;
+            }
+        },
+        "Move to Trash"
+    );
+}
+
+async function restoreFromTrash(id) {
+    try {
+        const response = await fetch(`${API_URL}/${id}/restore`, {
+            method: "PATCH"
+        });
+
+        const data = await response.json();
+
+        if (!response.ok) {
+            throw new Error(data.message || "Unable to restore note");
+        }
+
+        await getNotes();
+
+        showToast(
+            "Note Restored",
+            `"${data.title}" has been restored from Trash.`,
+            "success"
+        );
+    } catch (error) {
+        showToast("Error", error.message, "error");
+    }
+}
+
+async function permanentlyDeleteNote(id) {
+    const note = notes.find(n => n._id === id);
+    const noteTitle = note ? note.title : "this note";
+
+    openDeleteConfirmModal(
+        "Delete Forever?",
+        `Permanently delete "${noteTitle}"? This action cannot be undone.`,
         async (modalMessage) => {
             try {
                 const response = await fetch(`${API_URL}/${id}`, {
                     method: "DELETE"
                 });
 
+                const data = await response.json();
+
                 if (!response.ok) {
-                    throw new Error("Unable to delete note");
+                    throw new Error(data.message || "Unable to delete note");
                 }
 
                 resetCustomModal();
-
                 await getNotes();
 
                 showToast(
-                    "Note Deleted",
-                    `"${noteTitle}" has been removed.`,
+                    "Deleted Permanently",
+                    `"${noteTitle}" has been permanently removed.`,
                     "delete"
                 );
             } catch (error) {
                 modalMessage.textContent = error.message;
             }
+        },
+        "Delete Forever"
+    );
+}
+
+if (emptyTrashBtn) {
+    emptyTrashBtn.addEventListener("click", () => {
+        openDeleteConfirmModal(
+            "Empty Trash?",
+            "All notes in Trash will be permanently deleted. This action cannot be undone.",
+            async (modalMessage) => {
+                try {
+                    const response = await fetch(`${API_URL}/trash/empty`, {
+                        method: "DELETE"
+                    });
+
+                    const data = await response.json();
+
+                    if (!response.ok) {
+                        throw new Error(data.message || "Unable to empty Trash");
+                    }
+
+                    resetCustomModal();
+                    await getNotes();
+
+                    showToast(
+                        "Trash Emptied",
+                        "All trashed notes have been permanently deleted.",
+                        "delete"
+                    );
+                } catch (error) {
+                    modalMessage.textContent = error.message;
+                }
+            },
+            "Empty Trash"
+        );
+    });
+}
+
+async function openVersionHistory(note) {
+    currentVersionNoteId = note._id;
+    versionModalNoteName.textContent = note.title;
+    versionsList.innerHTML = '<p class="share-empty-text">Loading version history...</p>';
+    versionHistoryModal.classList.remove("hidden");
+
+    const canEdit = getNoteRole(note) !== "viewer";
+
+    try {
+        const res = await fetch(`${API_URL}/${note._id}/versions`);
+        const versions = await res.json();
+
+        if (!res.ok) {
+            throw new Error(versions.message || "Unable to load version history");
+        }
+
+        renderVersionsList(note._id, versions, canEdit);
+    } catch (err) {
+        versionsList.innerHTML = `<p class="share-empty-text">${err.message}</p>`;
+    }
+}
+
+function renderVersionsList(noteId, versions, canEdit) {
+    versionsList.innerHTML = "";
+
+    if (!versions || versions.length === 0) {
+        versionsList.innerHTML = '<p class="share-empty-text">No previous versions saved yet. Versions are recorded automatically when you edit a note.</p>';
+        return;
+    }
+
+    versions.forEach((ver, index) => {
+        const card = document.createElement("div");
+        card.className = "version-item";
+
+        const top = document.createElement("div");
+        top.className = "version-item-top";
+
+        const meta = document.createElement("span");
+        meta.className = "version-date";
+        const savedDate = new Date(ver.savedAt).toLocaleString();
+        const author = ver.savedByName ? ` • by ${ver.savedByName}` : "";
+        meta.textContent = `Version ${versions.length - index} • ${savedDate}${author}`;
+
+        top.appendChild(meta);
+
+        if (canEdit) {
+            const actionsWrap = document.createElement("div");
+            actionsWrap.className = "version-item-actions";
+
+            const restoreBtn = document.createElement("button");
+            restoreBtn.type = "button";
+            restoreBtn.className = "version-restore-btn";
+            restoreBtn.textContent = "Restore";
+            restoreBtn.addEventListener("click", () => restoreNoteVersion(noteId, ver._id));
+
+            const deleteVerBtn = document.createElement("button");
+            deleteVerBtn.type = "button";
+            deleteVerBtn.className = "version-delete-btn";
+            deleteVerBtn.textContent = "Delete";
+            deleteVerBtn.addEventListener("click", () => deleteNoteVersion(noteId, ver._id));
+
+            actionsWrap.append(restoreBtn, deleteVerBtn);
+            top.appendChild(actionsWrap);
+        }
+
+        const titleEl = document.createElement("div");
+        titleEl.className = "version-title";
+        titleEl.textContent = ver.title || "Untitled Note";
+
+        const descEl = document.createElement("div");
+        descEl.className = "version-desc";
+        descEl.textContent = ver.description || "(No description)";
+
+        const infoEl = document.createElement("div");
+        infoEl.className = "version-extra";
+        const taskCount = (ver.checklist || []).length;
+        const tagCount = (ver.tags || []).length;
+        infoEl.textContent = `${ver.category || "Personal"} • ${taskCount} tasks • ${tagCount} tags`;
+
+        card.append(top, titleEl, descEl, infoEl);
+        versionsList.appendChild(card);
+    });
+}
+
+async function restoreNoteVersion(noteId, versionId) {
+    try {
+        const res = await fetch(`${API_URL}/${noteId}/versions/${versionId}/restore`, {
+            method: "POST"
+        });
+        const updatedNote = await res.json();
+
+        if (!res.ok) {
+            throw new Error(updatedNote.message || "Unable to restore version");
+        }
+
+        if (editingId === updatedNote._id) {
+            noteTitle.value = updatedNote.title;
+            noteDescription.value = updatedNote.description || "";
+            noteCategory.value = updatedNote.category || "";
+            noteTags.value = (updatedNote.tags || []).join(", ");
+        }
+
+        syncUpdatedNote(updatedNote);
+        versionHistoryModal.classList.add("hidden");
+        currentVersionNoteId = null;
+
+        showToast("Version Restored", `"${updatedNote.title}" has been restored.`);
+    } catch (err) {
+        showToast("Error", err.message, "error");
+    }
+}
+
+function deleteNoteVersion(noteId, versionId) {
+    openDeleteConfirmModal(
+        "Delete Version?",
+        "Are you sure you want to delete this saved version? This action cannot be undone.",
+        async (modalMessage) => {
+            try {
+                const res = await fetch(`${API_URL}/${noteId}/versions/${versionId}`, {
+                    method: "DELETE"
+                });
+                const updatedNote = await res.json();
+
+                if (!res.ok) {
+                    throw new Error(updatedNote.message || "Unable to delete version");
+                }
+
+                resetCustomModal();
+                syncUpdatedNote(updatedNote);
+                const latestVersions = [...(updatedNote.versions || [])].reverse();
+                renderVersionsList(noteId, latestVersions, getNoteRole(updatedNote) !== "viewer");
+                showToast("Version Deleted", "Saved version removed from history.");
+            } catch (err) {
+                modalMessage.textContent = err.message;
+            }
         }
     );
 }
+
+closeVersionModal.addEventListener("click", () => {
+    versionHistoryModal.classList.add("hidden");
+    currentVersionNoteId = null;
+});
+
+versionHistoryModal.addEventListener("click", (event) => {
+    if (event.target === versionHistoryModal) {
+        versionHistoryModal.classList.add("hidden");
+        currentVersionNoteId = null;
+    }
+});
 async function togglePin(id) {
     try {
         const note = notes.find(n => n._id === id);
@@ -1756,11 +2094,17 @@ document.getElementById("remindersNav").addEventListener("click", () => {
     });
 
     dailyTasksNav.classList.remove("active");
+    if (adminNav) {
+        adminNav.classList.remove("active");
+    }
     document.getElementById("remindersNav").classList.add("active");
 
     document.getElementById("notesPage").classList.add("hidden");
     document.getElementById("noteFormContainer").classList.add("hidden");
     dailyTasksDashboard.classList.add("hidden");
+    if (adminDashboard) {
+        adminDashboard.classList.add("hidden");
+    }
 
     document.getElementById("remindersDashboard").classList.remove("hidden");
 
@@ -1774,11 +2118,17 @@ dailyTasksNav.addEventListener("click", () => {
     });
 
     document.getElementById("remindersNav").classList.remove("active");
+    if (adminNav) {
+        adminNav.classList.remove("active");
+    }
     dailyTasksNav.classList.add("active");
 
     document.getElementById("notesPage").classList.add("hidden");
     document.getElementById("noteFormContainer").classList.add("hidden");
     document.getElementById("remindersDashboard").classList.add("hidden");
+    if (adminDashboard) {
+        adminDashboard.classList.add("hidden");
+    }
 
     dailyTasksDashboard.classList.remove("hidden");
 
@@ -2032,6 +2382,10 @@ async function checkLogin() {
 
         const data = await response.json();
         currentUserId = data.userId;
+        currentUserRole = data.role || "user";
+        if (adminNav) {
+            adminNav.classList.toggle("hidden", currentUserRole !== "admin");
+        }
         displayNotes();
         await acceptPendingShareToken();
     } catch (error) {
@@ -2216,7 +2570,7 @@ copyShareLinkBtn.addEventListener("click", async () => {
     }
 });
 
-// Keep shared notes synced in real time when not actively typing in the form
+
 setInterval(() => {
     if (currentUserId && noteFormContainer.classList.contains("hidden")) {
         getNotes();
@@ -2309,6 +2663,7 @@ function checkReminders() {
 
     notes.forEach(note => {
         if (
+            !note.isTrashed &&
             note.isReminderActive &&
             note.reminderAt &&
             new Date(note.reminderAt) <= now
@@ -2340,6 +2695,32 @@ document.getElementById("dismissReminderNotification")
     });
 
 
+function viewSingleNote(note) {
+    if (!note) return;
+    showNotesPage();
+    noteFormContainer.classList.add("hidden");
+    document.querySelectorAll(".nav-btn").forEach(btn => btn.classList.remove("active"));
+    if (searchInput) {
+        searchInput.value = "";
+    }
+    currentFilter = "single-" + note._id;
+    sectionTitle.textContent = note.title || "Note";
+    displayNotes();
+}
+
+if (showAllNotesBtn) {
+    showAllNotesBtn.addEventListener("click", () => {
+        showNotesPage();
+        noteFormContainer.classList.add("hidden");
+        document.querySelectorAll(".nav-btn").forEach(btn => btn.classList.remove("active"));
+        const allBtn = document.querySelector('.nav-btn[data-filter="all"]');
+        if (allBtn) allBtn.classList.add("active");
+        currentFilter = "all";
+        sectionTitle.textContent = "All Notes";
+        displayNotes();
+    });
+}
+
 document.getElementById("viewReminderNote")
     .addEventListener("click", function () {
         const note = notes.find(
@@ -2347,8 +2728,7 @@ document.getElementById("viewReminderNote")
         );
 
         if (note) {
-            showNotesPage();
-            editNote(note);
+            viewSingleNote(note);
         }
 
         reminderNotification.classList.add("hidden");
@@ -2361,12 +2741,14 @@ function renderRemindersDashboard() {
     const now = new Date();
 
     const activeReminders = notes.filter(note =>
+        !note.isTrashed &&
         note.isReminderActive &&
         note.reminderAt &&
         !isNaN(new Date(note.reminderAt).getTime())
     );
 
     const completedReminders = notes.filter(note =>
+        !note.isTrashed &&
         !note.isReminderActive &&
         note.isReminderCompleted &&
         note.reminderAt &&
@@ -2469,9 +2851,7 @@ function renderRemindersDashboard() {
                             Delete
                         </button>
 
-                        <button class="reminder-view-btn">
-                            View Note
-                        </button>
+                        ${isCompleted ? "" : '<button class="reminder-view-btn">View Note</button>'}
 
                     </div>
 
@@ -2479,12 +2859,12 @@ function renderRemindersDashboard() {
 
             </div>
         `;
-        reminderCard.querySelector(".reminder-view-btn")
-            .addEventListener("click", () => {
-
-                showNotesPage();
-                editNote(note);
+        const viewBtn = reminderCard.querySelector(".reminder-view-btn");
+        if (viewBtn) {
+            viewBtn.addEventListener("click", () => {
+                viewSingleNote(note);
             });
+        }
 
         const completeBtn = reminderCard.querySelector(".reminder-complete-btn");
         if (completeBtn) {
@@ -2608,6 +2988,7 @@ function updateHomeReminderCount() {
     if (!reminderCount) return;
 
     const activeReminders = notes.filter(note =>
+        !note.isTrashed &&
         note.isReminderActive &&
         note.reminderAt &&
         !isNaN(new Date(note.reminderAt).getTime())
@@ -2642,7 +3023,7 @@ function updateDailyTaskCount() {
     const todayTasks = [];
 
     notes.forEach(note => {
-        if (note.isArchived || !note.checklist) return;
+        if (note.isArchived || note.isTrashed || !note.checklist) return;
         note.checklist.forEach(item => {
             if (item.dueDate === today) {
                 todayTasks.push(item);
@@ -2696,7 +3077,7 @@ function renderDailyTasksDashboard() {
     const allTasks = [];
 
     notes.forEach(note => {
-        if (note.isArchived || !note.checklist) return;
+        if (note.isArchived || note.isTrashed || !note.checklist) return;
 
         const tasksForDay = note.checklist.filter(item => item.dueDate === selectedDate);
         if (tasksForDay.length > 0) {
@@ -2777,4 +3158,481 @@ dailyDatePicker.addEventListener("change", renderDailyTasksDashboard);
 dailyTodayBtn.addEventListener("click", () => {
     dailyDatePicker.value = getTodayDateString();
     renderDailyTasksDashboard();
+});
+
+// Admin Dashboard
+function openAdminDashboard() {
+    document.querySelectorAll(".nav-btn").forEach(btn => btn.classList.remove("active"));
+    document.getElementById("remindersNav").classList.remove("active");
+    dailyTasksNav.classList.remove("active");
+    adminNav.classList.add("active");
+
+    document.getElementById("notesPage").classList.add("hidden");
+    document.getElementById("noteFormContainer").classList.add("hidden");
+    document.getElementById("remindersDashboard").classList.add("hidden");
+    dailyTasksDashboard.classList.add("hidden");
+    adminDashboard.classList.remove("hidden");
+
+    loadAdminDashboard();
+}
+
+async function loadAdminDashboard() {
+    try {
+        const res = await fetch("/api/admin/overview");
+        const data = await res.json();
+
+        if (!res.ok) {
+            throw new Error(data.message || "Unable to load Admin Dashboard");
+        }
+
+        adminDataCache = {
+            users: data.users || [],
+            recentNotes: data.recentNotes || [],
+            activities: data.activities || []
+        };
+
+        renderAdminStats(data.stats || {});
+        renderAdminUsers();
+        renderAdminActivities();
+        renderAdminNotes();
+    } catch (err) {
+        showToast("Admin Error", err.message, "error");
+    }
+}
+
+function renderAdminStats(stats) {
+    adminStatUsers.textContent = stats.totalUsers || 0;
+    adminStatUsersSub.textContent = `${stats.activeUsers || 0} active • ${stats.inactiveUsers || 0} suspended • ${stats.adminUsers || 0} admin`;
+
+    adminStatNotes.textContent = stats.totalNotes || 0;
+    adminStatNotesSub.textContent = `${stats.activeNotes || 0} active • ${stats.trashedNotes || 0} in Trash • ${stats.totalCategories || 0} categories`;
+
+    adminStatShared.textContent = stats.sharedNotes || 0;
+    adminStatRemindersSub.textContent = `${stats.activeReminders || 0} active reminders • ${stats.sentReminders || 0} emails sent`;
+
+    adminStatAttachments.textContent = stats.totalAttachments || 0;
+    adminStatStorageSub.textContent = `${formatFileSize(stats.totalStorageBytes || 0)} used • ${stats.totalVersions || 0} versions`;
+}
+
+function renderAdminUsers() {
+    const search = (adminUserSearch.value || "").trim().toLowerCase();
+    const roleFilter = adminUserRoleFilter.value;
+    const statusFilter = adminUserStatusFilter.value;
+
+    const filtered = (adminDataCache.users || []).filter(user => {
+        const matchesSearch = !search ||
+            (user.name || "").toLowerCase().includes(search) ||
+            (user.email || "").toLowerCase().includes(search);
+        const matchesRole = roleFilter === "all" || user.role === roleFilter;
+        const matchesStatus = statusFilter === "all" ||
+            (statusFilter === "active" && user.isActive) ||
+            (statusFilter === "inactive" && !user.isActive);
+        return matchesSearch && matchesRole && matchesStatus;
+    });
+
+    adminUsersTableBody.innerHTML = "";
+
+    if (filtered.length === 0) {
+        const tr = document.createElement("tr");
+        const td = document.createElement("td");
+        td.colSpan = 7;
+        td.className = "admin-empty-cell";
+        td.textContent = "No matching users found.";
+        tr.appendChild(td);
+        adminUsersTableBody.appendChild(tr);
+        return;
+    }
+
+    filtered.forEach(user => {
+        const isSelf = currentUserId && user._id === currentUserId;
+        const tr = document.createElement("tr");
+
+        const userTd = document.createElement("td");
+        const nameDiv = document.createElement("div");
+        nameDiv.className = "admin-user-name";
+        nameDiv.textContent = user.name + (isSelf ? " (You)" : "");
+        const emailDiv = document.createElement("div");
+        emailDiv.className = "admin-user-email";
+        emailDiv.textContent = user.email;
+        userTd.append(nameDiv, emailDiv);
+
+        const roleTd = document.createElement("td");
+        const roleSelect = document.createElement("select");
+        roleSelect.className = "admin-role-select";
+        roleSelect.innerHTML = '<option value="user">User</option><option value="admin">Admin</option>';
+        roleSelect.value = user.role || "user";
+        roleSelect.disabled = isSelf;
+        roleSelect.addEventListener("change", () => {
+            updateAdminUser(user._id, { role: roleSelect.value });
+        });
+        roleTd.appendChild(roleSelect);
+
+        const statusTd = document.createElement("td");
+        const statusBadge = document.createElement("span");
+        statusBadge.className = `admin-status-badge ${user.isActive ? "is-active" : "is-inactive"}`;
+        statusBadge.textContent = user.isActive ? "Active" : "Suspended";
+        statusTd.appendChild(statusBadge);
+
+        const notesTd = document.createElement("td");
+        notesTd.textContent = `${user.activeNotes || 0} active / ${user.trashedNotes || 0} trash`;
+
+        const filesTd = document.createElement("td");
+        filesTd.textContent = `${user.attachmentsCount || 0} (${formatFileSize(user.storageBytes || 0)})`;
+
+        const joinedTd = document.createElement("td");
+        joinedTd.textContent = user.createdAt ? new Date(user.createdAt).toLocaleDateString() : "-";
+
+        const actionsTd = document.createElement("td");
+        actionsTd.className = "admin-actions-cell";
+
+        if (!isSelf) {
+            const toggleBtn = document.createElement("button");
+            toggleBtn.type = "button";
+            toggleBtn.className = `admin-action-btn ${user.isActive ? "admin-warn-btn" : "admin-ok-btn"}`;
+            toggleBtn.textContent = user.isActive ? "Suspend" : "Activate";
+            toggleBtn.addEventListener("click", () => {
+                updateAdminUser(user._id, { isActive: !user.isActive });
+            });
+
+            const deleteBtn = document.createElement("button");
+            deleteBtn.type = "button";
+            deleteBtn.className = "admin-action-btn admin-danger-btn";
+            deleteBtn.textContent = "Delete";
+            deleteBtn.addEventListener("click", () => deleteAdminUser(user));
+
+            actionsTd.append(toggleBtn, deleteBtn);
+        } else {
+            const selfNote = document.createElement("span");
+            selfNote.className = "admin-self-note";
+            selfNote.textContent = "Current session";
+            actionsTd.appendChild(selfNote);
+        }
+
+        tr.append(userTd, roleTd, statusTd, notesTd, filesTd, joinedTd, actionsTd);
+        adminUsersTableBody.appendChild(tr);
+    });
+}
+
+async function updateAdminUser(userId, payload) {
+    try {
+        const res = await fetch(`/api/admin/users/${userId}`, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+
+        if (!res.ok) {
+            throw new Error(data.message || "Unable to update user");
+        }
+
+        showToast("User Updated", `${data.user.email} has been updated.`);
+        await loadAdminDashboard();
+    } catch (err) {
+        showToast("Error", err.message, "error");
+        renderAdminUsers();
+    }
+}
+
+function deleteAdminUser(user) {
+    openDeleteConfirmModal(
+        "Delete User?",
+        `Permanently delete "${user.email}" and all their ${user.totalNotes || 0} note(s)? This cannot be undone.`,
+        async (modalMessage) => {
+            try {
+                const res = await fetch(`/api/admin/users/${user._id}`, {
+                    method: "DELETE"
+                });
+                const data = await res.json();
+
+                if (!res.ok) {
+                    throw new Error(data.message || "Unable to delete user");
+                }
+
+                resetCustomModal();
+                showToast("User Deleted", `${user.email} removed (${data.deletedNotesCount} notes cleaned up).`, "delete");
+                await loadAdminDashboard();
+            } catch (err) {
+                modalMessage.textContent = err.message;
+            }
+        }
+    );
+}
+
+function renderAdminActivities() {
+    const search = (adminActivitySearch.value || "").trim().toLowerCase();
+    const cat = adminActivityCategoryFilter.value;
+
+    const filtered = (adminDataCache.activities || []).filter(item => {
+        const matchesCat = cat === "all" || item.category === cat;
+        const matchesSearch = !search ||
+            (item.actorName || "").toLowerCase().includes(search) ||
+            (item.actorEmail || "").toLowerCase().includes(search) ||
+            (item.action || "").toLowerCase().includes(search) ||
+            (item.targetTitle || "").toLowerCase().includes(search) ||
+            (item.details || "").toLowerCase().includes(search);
+        return matchesCat && matchesSearch;
+    });
+
+    adminActivityList.innerHTML = "";
+
+    if (filtered.length === 0) {
+        adminActivityList.innerHTML = '<p class="share-empty-text">No matching application activities recorded yet.</p>';
+        return;
+    }
+
+    filtered.forEach(item => {
+        const row = document.createElement("div");
+        row.className = "admin-activity-item";
+
+        const left = document.createElement("div");
+        left.className = "admin-activity-main";
+
+        const top = document.createElement("div");
+        top.className = "admin-activity-top";
+
+        const badge = document.createElement("span");
+        badge.className = `admin-cat-badge cat-${item.category || "notes"}`;
+        badge.textContent = item.action;
+
+        const actor = document.createElement("span");
+        actor.className = "admin-activity-actor";
+        actor.textContent = item.actorEmail
+            ? `${item.actorName || "User"} (${item.actorEmail})`
+            : (item.actorName || "System");
+
+        top.append(badge, actor);
+
+        const details = document.createElement("div");
+        details.className = "admin-activity-details";
+        details.textContent = item.details || item.targetTitle || "-";
+
+        left.append(top, details);
+
+        const timeEl = document.createElement("span");
+        timeEl.className = "admin-activity-time";
+        timeEl.textContent = item.createdAt ? new Date(item.createdAt).toLocaleString() : "";
+
+        row.append(left, timeEl);
+        adminActivityList.appendChild(row);
+    });
+}
+
+function renderAdminNotes() {
+    const search = (adminNotesSearch.value || "").trim().toLowerCase();
+
+    const filtered = (adminDataCache.recentNotes || []).filter(note => {
+        if (!search) return true;
+        return (note.title || "").toLowerCase().includes(search) ||
+            (note.ownerName || "").toLowerCase().includes(search) ||
+            (note.ownerEmail || "").toLowerCase().includes(search) ||
+            (note.category || "").toLowerCase().includes(search);
+    });
+
+    adminNotesTableBody.innerHTML = "";
+
+    if (filtered.length === 0) {
+        const tr = document.createElement("tr");
+        const td = document.createElement("td");
+        td.colSpan = 7;
+        td.className = "admin-empty-cell";
+        td.textContent = "No notes found.";
+        tr.appendChild(td);
+        adminNotesTableBody.appendChild(tr);
+        return;
+    }
+
+    filtered.forEach(note => {
+        const tr = document.createElement("tr");
+
+        const titleTd = document.createElement("td");
+        titleTd.className = "admin-user-name";
+        titleTd.textContent = note.title;
+
+        const ownerTd = document.createElement("td");
+        const ownerName = document.createElement("div");
+        ownerName.className = "admin-user-name";
+        ownerName.textContent = note.ownerName;
+        const ownerEmail = document.createElement("div");
+        ownerEmail.className = "admin-user-email";
+        ownerEmail.textContent = note.ownerEmail || "-";
+        ownerTd.append(ownerName, ownerEmail);
+
+        const catTd = document.createElement("td");
+        catTd.textContent = note.category;
+
+        const sharedTd = document.createElement("td");
+        sharedTd.textContent = note.sharedCount > 0 ? `${note.sharedCount} user(s)` : "Private";
+
+        const metaTd = document.createElement("td");
+        metaTd.textContent = `${note.attachmentsCount || 0} files • ${note.versionsCount || 0} versions`;
+
+        const statusTd = document.createElement("td");
+        const badge = document.createElement("span");
+        if (note.isTrashed) {
+            badge.className = "admin-status-badge is-inactive";
+            badge.textContent = "Trashed";
+        } else if (note.isReminderActive) {
+            badge.className = "admin-status-badge is-reminder";
+            badge.textContent = "Reminder On";
+        } else {
+            badge.className = "admin-status-badge is-active";
+            badge.textContent = "Active";
+        }
+        statusTd.appendChild(badge);
+
+        const updatedTd = document.createElement("td");
+        updatedTd.textContent = note.updatedAt ? new Date(note.updatedAt).toLocaleString() : "-";
+
+        tr.append(titleTd, ownerTd, catTd, sharedTd, metaTd, statusTd, updatedTd);
+        adminNotesTableBody.appendChild(tr);
+    });
+}
+
+if (adminNav) {
+    adminNav.addEventListener("click", openAdminDashboard);
+}
+
+if (adminRefreshBtn) {
+    adminRefreshBtn.addEventListener("click", loadAdminDashboard);
+}
+
+document.querySelectorAll(".admin-tab-btn").forEach(tabBtn => {
+    tabBtn.addEventListener("click", () => {
+        document.querySelectorAll(".admin-tab-btn").forEach(b => b.classList.remove("active"));
+        tabBtn.classList.add("active");
+
+        const targetTab = tabBtn.dataset.adminTab;
+        adminUsersPanel.classList.toggle("hidden", targetTab !== "users");
+        adminActivitiesPanel.classList.toggle("hidden", targetTab !== "activities");
+        adminNotesPanel.classList.toggle("hidden", targetTab !== "notes");
+    });
+});
+
+if (adminUserSearch) adminUserSearch.addEventListener("input", renderAdminUsers);
+if (adminUserRoleFilter) adminUserRoleFilter.addEventListener("change", renderAdminUsers);
+if (adminUserStatusFilter) adminUserStatusFilter.addEventListener("change", renderAdminUsers);
+if (adminActivitySearch) adminActivitySearch.addEventListener("input", renderAdminActivities);
+if (adminActivityCategoryFilter) adminActivityCategoryFilter.addEventListener("change", renderAdminActivities);
+if (adminNotesSearch) adminNotesSearch.addEventListener("input", renderAdminNotes);
+
+// Responsive Sidebar Toggle
+const MOBILE_BREAKPOINT = 768;
+
+function isMobileViewport() {
+    return window.innerWidth <= MOBILE_BREAKPOINT;
+}
+
+function isSidebarOpen() {
+    if (!appContainer) return true;
+    if (isMobileViewport()) {
+        return appContainer.classList.contains("sidebar-mobile-open");
+    }
+    return !appContainer.classList.contains("sidebar-collapsed");
+}
+
+function updateSidebarToggleUI() {
+    if (!sidebarToggleBtn) return;
+    const open = isSidebarOpen();
+    sidebarToggleBtn.setAttribute("aria-expanded", String(open));
+    sidebarToggleBtn.setAttribute("aria-label", open ? "Hide sidebar" : "Show sidebar");
+    sidebarToggleBtn.setAttribute("title", open ? "Hide sidebar" : "Show sidebar");
+
+    if (open && isMobileViewport()) {
+        sidebarToggleBtn.innerHTML = `
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <line x1="18" y1="6" x2="6" y2="18"></line>
+                <line x1="6" y1="6" x2="18" y2="18"></line>
+            </svg>
+        `;
+    } else if (open) {
+        sidebarToggleBtn.innerHTML = `
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect width="18" height="18" x="3" y="3" rx="2"></rect>
+                <path d="M9 3v18"></path>
+                <path d="m16 15-3-3 3-3"></path>
+            </svg>
+        `;
+    } else {
+        sidebarToggleBtn.innerHTML = `
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <line x1="3" y1="6" x2="21" y2="6"></line>
+                <line x1="3" y1="12" x2="21" y2="12"></line>
+                <line x1="3" y1="18" x2="21" y2="18"></line>
+            </svg>
+        `;
+    }
+}
+
+function closeMobileSidebar() {
+    if (!appContainer) return;
+    appContainer.classList.remove("sidebar-mobile-open");
+    document.body.style.overflow = "";
+    updateSidebarToggleUI();
+}
+
+function openMobileSidebar() {
+    if (!appContainer) return;
+    appContainer.classList.add("sidebar-mobile-open");
+    document.body.style.overflow = "hidden";
+    updateSidebarToggleUI();
+}
+
+function toggleSidebar() {
+    if (!appContainer) return;
+
+    if (isMobileViewport()) {
+        if (appContainer.classList.contains("sidebar-mobile-open")) {
+            closeMobileSidebar();
+        } else {
+            openMobileSidebar();
+        }
+    } else {
+        const collapsed = appContainer.classList.toggle("sidebar-collapsed");
+        localStorage.setItem("sidebarCollapsed", String(collapsed));
+        updateSidebarToggleUI();
+    }
+}
+
+if (appContainer && localStorage.getItem("sidebarCollapsed") === "true" && !isMobileViewport()) {
+    appContainer.classList.add("sidebar-collapsed");
+}
+updateSidebarToggleUI();
+
+if (sidebarToggleBtn) {
+    sidebarToggleBtn.addEventListener("click", toggleSidebar);
+}
+
+if (sidebarCloseBtn) {
+    sidebarCloseBtn.addEventListener("click", closeMobileSidebar);
+}
+
+if (sidebarBackdrop) {
+    sidebarBackdrop.addEventListener("click", closeMobileSidebar);
+}
+
+if (sidebar) {
+    sidebar.addEventListener("click", (event) => {
+        if (!isMobileViewport()) return;
+        const clickedMenuItem = event.target.closest(
+            ".nav-btn[data-filter], #remindersNav, #dailyTasksNav, #adminNav, #categoryFilters .nav-btn, #folderFilters .nav-btn"
+        );
+        if (clickedMenuItem && !event.target.closest(".delete-category-btn, .delete-folder-btn")) {
+            closeMobileSidebar();
+        }
+    });
+}
+
+window.addEventListener("resize", () => {
+    if (!isMobileViewport() && appContainer && appContainer.classList.contains("sidebar-mobile-open")) {
+        closeMobileSidebar();
+    } else {
+        updateSidebarToggleUI();
+    }
+});
+
+document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && isMobileViewport() && isSidebarOpen()) {
+        closeMobileSidebar();
+    }
 });

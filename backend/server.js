@@ -11,6 +11,8 @@ const noteRoutes = require("./routes/noteRoutes");
 const authRoutes = require("./routes/authRoutes");
 const folderRoutes = require("./routes/folderRoutes");
 const categoryRoutes = require("./routes/categoryRoutes");
+const adminRoutes = require("./routes/adminRoutes");
+const User = require("./models/User");
 const { startReminderScheduler } = require("./services/reminderScheduler");
 
 const app = express();
@@ -33,13 +35,49 @@ app.use(session({
     }
 }));
 const isLoggedIn = require("./middleware/authMiddleware");
+const isAdmin = require("./middleware/adminMiddleware");
 app.use("/api/auth", authRoutes);
 app.use("/api/notes", isLoggedIn, noteRoutes);
 app.use("/api/folders", isLoggedIn, folderRoutes);
 app.use("/api/categories", isLoggedIn, categoryRoutes);
+app.use("/api/admin", isLoggedIn, isAdmin, adminRoutes);
+
+async function ensureDefaultAdmin() {
+    if (process.env.ADMIN_EMAIL) {
+        const adminEmails = process.env.ADMIN_EMAIL
+            .split(",")
+            .map(email => email.trim().toLowerCase())
+            .filter(Boolean);
+        if (adminEmails.length > 0) {
+            await User.updateMany(
+                { email: { $in: adminEmails } },
+                { $set: { role: "admin" } }
+            );
+            return;
+        }
+    }
+
+    const adminCount = await User.countDocuments({ role: "admin" });
+    if (adminCount > 0) return;
+
+    const preferredEmail = process.env.EMAIL_USER ? process.env.EMAIL_USER.trim().toLowerCase() : "";
+    let defaultAdmin = preferredEmail ? await User.findOne({ email: preferredEmail }) : null;
+
+    if (!defaultAdmin) {
+        defaultAdmin = await User.findOne().sort({ createdAt: 1 });
+    }
+
+    if (defaultAdmin) {
+        defaultAdmin.role = "admin";
+        await defaultAdmin.save();
+        console.log(`Default admin assigned to ${defaultAdmin.email}`);
+    }
+}
+
 mongoose.connect(process.env.MONGO_URI)
-    .then(() => {
+    .then(async () => {
         console.log("MongoDB Connected");
+        await ensureDefaultAdmin();
         startReminderScheduler();
         app.listen(process.env.PORT, () => {
             console.log(`Server running on port ${process.env.PORT}`);

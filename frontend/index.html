@@ -9,22 +9,54 @@
 </head>
 <body>
 
-    <div class="container">
-  <!-- Sidebar -->
-        <aside class="sidebar">
-            <h2>MyNotes</h2>
+    <div class="container" id="appContainer">
+        <!-- Sidebar -->
+        <aside class="sidebar" id="sidebar">
+            <div class="sidebar-header">
+                <h2>MyNotes</h2>
+                <button type="button" id="sidebarCloseBtn" class="sidebar-close-btn" aria-label="Close sidebar">&times;</button>
+            </div>
             <nav>
-                <button class="nav-btn active" data-filter="all">All Notes</button>
-                <button class="nav-btn" data-filter="favorite">Favorites</button>
-                <button class="nav-btn" data-filter="pinned">Pinned</button>
-                <button class="nav-btn" data-filter="archived">Archived</button>
+                <button class="nav-btn active" data-filter="all">
+                    <svg class="nav-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line></svg>
+                    All Notes
+                </button>
+                <button class="nav-btn" data-filter="favorite">
+                    <svg class="nav-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>
+                    Favorites
+                </button>
+                <button class="nav-btn" data-filter="pinned">
+                    <svg class="nav-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 17v5"></path><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"></path></svg>
+                    Pinned
+                </button>
+                <button class="nav-btn" data-filter="archived">
+                    <svg class="nav-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="5" x="2" y="3" rx="1"></rect><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"></path><path d="M10 12h4"></path></svg>
+                    Archived
+                </button>
+                <button class="nav-btn" data-filter="trash">
+                    <svg class="nav-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path><path d="M10 11v6"></path><path d="M14 11v6"></path></svg>
+                    Trash
+                </button>
                 <button class="reminders-nav-btn" id="remindersNav">
-                    <span class="reminders-nav-label">Reminders</span>
+                    <span class="reminders-nav-label">
+                        <svg class="nav-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"></path><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"></path></svg>
+                        Reminders
+                    </span>
                     <span class="reminder-count" id="reminderCount">0</span>
                 </button>
                 <button class="reminders-nav-btn" id="dailyTasksNav">
-                    <span class="reminders-nav-label">Daily Tasks</span>
+                    <span class="reminders-nav-label">
+                        <svg class="nav-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 11 12 14 22 4"></polyline><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path></svg>
+                        Daily Tasks
+                    </span>
                     <span class="reminder-count" id="dailyTaskCount">0/0</span>
+                </button>
+                <button class="reminders-nav-btn hidden" id="adminNav">
+                    <span class="reminders-nav-label">
+                        <svg class="nav-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path></svg>
+                        Admin Dashboard
+                    </span>
+                    <span class="reminder-count admin-nav-badge">Admin</span>
                 </button>
 
                 <!-- Categories -->
@@ -51,12 +83,16 @@
                 </div>
             </nav>
         </aside>
+        <div id="sidebarBackdrop" class="sidebar-backdrop"></div>
 
         <main class="main-content">
             <header class="header">
-                <div>
-                    <h1>My Notes</h1>
-                    <p>Organize your thoughts and ideas</p>
+                <div class="header-left">
+                    <button type="button" id="sidebarToggleBtn" class="sidebar-toggle-btn" aria-label="Hide sidebar" aria-expanded="true"></button>
+                    <div>
+                        <h1>My Notes</h1>
+                        <p>Organize your thoughts and ideas</p>
+                    </div>
                 </div>
                 <div class="header-buttons">
               <button id="themeBtn" class="theme-btn">Dark Mode</button>
@@ -66,14 +102,6 @@
                     </button>
                 </div>
             </header>
-
-            <div class="search-container">
-                <input
-                    type="text"
-                    id="searchInput"
-                    placeholder="Search your notes..."
-                >
-            </div>
 
             <!-- Note form -->
             <div id="noteFormContainer" class="note-form-container hidden">
@@ -104,7 +132,7 @@
                     <div class="reminder-section">
                         <div class="reminder-header">
                             <div class="reminder-title">
-                                <i class="fa-regular fa-bell"></i>
+                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"></path><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"></path></svg>
                                 <span>Set Reminder</span>
                             </div>
                             <label class="reminder-toggle">
@@ -122,7 +150,7 @@
                             </div>
 
                             <p class="reminder-hint">
-                                <i class="fa-regular fa-clock"></i>
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
                                 Get notified when it's time to revisit this note.
                             </p>
                         </div>
@@ -180,9 +208,24 @@
 
       <!-- Notes page -->
             <div id="notesPage">
+                <div class="search-container">
+                    <div class="search-input-wrap">
+                        <svg class="search-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+                        <input
+                            type="text"
+                            id="searchInput"
+                            placeholder="Search your notes..."
+                        >
+                    </div>
+                </div>
+
                 <div class="notes-header">
                     <h2 id="sectionTitle">All Notes</h2>
-                    <p id="noteCount">0 Notes</p>
+                    <div class="notes-header-right">
+                        <button type="button" id="showAllNotesBtn" class="show-all-notes-btn hidden">Back to All Notes</button>
+                        <button type="button" id="emptyTrashBtn" class="empty-trash-btn hidden">Empty Trash</button>
+                        <p id="noteCount">0 Notes</p>
+                    </div>
                 </div>
                 <div id="notesContainer" class="notes-container"></div>
 
@@ -242,6 +285,119 @@
 
                 <div id="dailyTasksList" class="daily-tasks-list"></div>
             </div>
+
+            <!-- Admin Dashboard -->
+            <div id="adminDashboard" class="hidden">
+                <div class="admin-dashboard-header">
+                    <div>
+                        <h2>Admin Dashboard</h2>
+                        <p>Manage user accounts and monitor overall application activities.</p>
+                    </div>
+                    <button type="button" id="adminRefreshBtn" class="admin-refresh-btn">Refresh Data</button>
+                </div>
+
+                <div id="adminStatsGrid" class="admin-stats-grid">
+                    <div class="admin-stat-card">
+                        <span class="admin-stat-label">Total Users</span>
+                        <div class="admin-stat-value" id="adminStatUsers">0</div>
+                        <span class="admin-stat-sub" id="adminStatUsersSub">0 active</span>
+                    </div>
+                    <div class="admin-stat-card">
+                        <span class="admin-stat-label">Notes &amp; Trash</span>
+                        <div class="admin-stat-value" id="adminStatNotes">0</div>
+                        <span class="admin-stat-sub" id="adminStatNotesSub">0 active • 0 trashed</span>
+                    </div>
+                    <div class="admin-stat-card">
+                        <span class="admin-stat-label">Shared &amp; Reminders</span>
+                        <div class="admin-stat-value" id="adminStatShared">0</div>
+                        <span class="admin-stat-sub" id="adminStatRemindersSub">0 active reminders</span>
+                    </div>
+                    <div class="admin-stat-card">
+                        <span class="admin-stat-label">Attachments &amp; Versions</span>
+                        <div class="admin-stat-value" id="adminStatAttachments">0</div>
+                        <span class="admin-stat-sub" id="adminStatStorageSub">0 B used • 0 versions</span>
+                    </div>
+                </div>
+
+                <div class="admin-tabs">
+                    <button type="button" class="admin-tab-btn active" data-admin-tab="users">Users Management</button>
+                    <button type="button" class="admin-tab-btn" data-admin-tab="activities">Activity Monitor</button>
+                    <button type="button" class="admin-tab-btn" data-admin-tab="notes">All Notes Overview</button>
+                </div>
+
+                <!-- Users panel -->
+                <div id="adminUsersPanel" class="admin-panel">
+                    <div class="admin-toolbar">
+                        <input type="text" id="adminUserSearch" placeholder="Search users by name or email...">
+                        <select id="adminUserRoleFilter">
+                            <option value="all">All Roles</option>
+                            <option value="admin">Admins</option>
+                            <option value="user">Users</option>
+                        </select>
+                        <select id="adminUserStatusFilter">
+                            <option value="all">All Statuses</option>
+                            <option value="active">Active</option>
+                            <option value="inactive">Suspended</option>
+                        </select>
+                    </div>
+                    <div class="admin-table-wrap">
+                        <table class="admin-table">
+                            <thead>
+                                <tr>
+                                    <th>User</th>
+                                    <th>Role</th>
+                                    <th>Status</th>
+                                    <th>Notes</th>
+                                    <th>Attachments</th>
+                                    <th>Joined</th>
+                                    <th>Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody id="adminUsersTableBody"></tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- Activity Monitor panel -->
+                <div id="adminActivitiesPanel" class="admin-panel hidden">
+                    <div class="admin-toolbar">
+                        <input type="text" id="adminActivitySearch" placeholder="Search activities, actors, or notes...">
+                        <select id="adminActivityCategoryFilter">
+                            <option value="all">All Activities</option>
+                            <option value="auth">Authentication</option>
+                            <option value="notes">Notes &amp; Trash</option>
+                            <option value="sharing">Sharing</option>
+                            <option value="attachments">Attachments</option>
+                            <option value="reminders">Reminders</option>
+                            <option value="admin">Admin Actions</option>
+                        </select>
+                    </div>
+                    <div id="adminActivityList" class="admin-activity-list"></div>
+                </div>
+
+                <!-- All Notes panel -->
+                <div id="adminNotesPanel" class="admin-panel hidden">
+                    <div class="admin-toolbar">
+                        <input type="text" id="adminNotesSearch" placeholder="Search notes by title, owner, or category...">
+                    </div>
+                    <div class="admin-table-wrap">
+                        <table class="admin-table">
+                            <thead>
+                                <tr>
+                                    <th>Note Title</th>
+                                    <th>Owner</th>
+                                    <th>Category</th>
+                                    <th>Shared</th>
+                                    <th>Files / Versions</th>
+                                    <th>Status</th>
+                                    <th>Updated</th>
+                                </tr>
+                            </thead>
+                            <tbody id="adminNotesTableBody"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
         </main>
     </div>
     <div id="customModal" class="modal-overlay hidden">
@@ -267,7 +423,7 @@
     </div>
     <div id="reminderNotification" class="reminder-notification hidden">
         <div class="reminder-notification-icon">
-            <i class="fa-solid fa-bell"></i>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"></path><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"></path></svg>
         </div>
 
         <div class="reminder-notification-content">
@@ -284,7 +440,7 @@
 <div id="reminderConfirmModal" class="reminder-confirm-overlay hidden">
     <div class="reminder-confirm-box">
         <div class="reminder-confirm-icon" id="reminderConfirmIcon">
-            <i class="fa-solid fa-bell"></i>
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"></path><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"></path></svg>
         </div>
         <h3 id="reminderConfirmTitle">Complete Reminder?</h3>
         <p id="reminderConfirmMessage">
@@ -348,6 +504,18 @@
                 <label class="share-section-label">People with Access</label>
                 <div id="sharedUsersList" class="shared-users-list"></div>
             </div>
+        </div>
+    </div>
+
+    <!-- Version History modal -->
+    <div id="versionHistoryModal" class="modal-overlay hidden">
+        <div class="modal-box version-modal-box">
+            <div class="share-modal-header">
+                <h2>Version History</h2>
+                <button type="button" id="closeVersionModal" class="image-preview-close">&times;</button>
+            </div>
+            <p id="versionModalNoteName" class="share-note-subtitle"></p>
+            <div id="versionsList" class="versions-list"></div>
         </div>
     </div>
 

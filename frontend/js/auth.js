@@ -187,3 +187,10 @@ if (sessionStorage.getItem("registerSuccess")) {
 
     sessionStorage.removeItem("registerSuccess");
 }
+
+const authPageError = new URLSearchParams(window.location.search).get("error");
+if (authPageError === "disabled" && authMessage) {
+    authMessage.textContent = "Your account has been deactivated by an administrator.";
+} else if (authPageError === "google" && authMessage) {
+    authMessage.textContent = "Google sign-in failed. Please try again.";
+}

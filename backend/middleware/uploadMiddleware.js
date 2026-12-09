@@ -58,7 +58,18 @@ function handleAttachmentUpload(req, res, next) {
     });
 }
 
+function deleteFileFromDisk(filename) {
+    if (!filename) return;
+    const filePath = path.join(uploadsDir, path.basename(filename));
+    try {
+        if (fs.existsSync(filePath)) {
+            fs.unlinkSync(filePath);
+        }
+    } catch (_) {}
+}
+
 module.exports = {
     uploadsDir,
-    handleAttachmentUpload
+    handleAttachmentUpload,
+    deleteFileFromDisk
 };

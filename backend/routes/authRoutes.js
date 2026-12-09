@@ -4,6 +4,7 @@ const passport = require("../config/passport");
 const bcrypt = require("bcryptjs");
 const User = require("../models/User");
 const transporter = require("../config/mailer");
+const { logActivity } = require("../utils/activityLogger");
 const router = express.Router();
 router.get("/google", passport.authenticate("google", {
     scope: ["profile", "email"],
@@ -11,17 +12,30 @@ router.get("/google", passport.authenticate("google", {
 }));
 
 router.get("/google/callback", (req, res, next) => {
-    passport.authenticate("google", (err, user) => {
+    passport.authenticate("google", (err, user, info) => {
         if (err || !user) {
+            if (info && info.reason === "disabled") {
+                return res.redirect("/login.html?error=disabled");
+            }
             return res.redirect("/login.html?error=google");
         }
 
         req.session.userId = user._id;
 
-        req.session.save((err) => {
+        req.session.save(async (err) => {
             if (err) {
                 return next(err);
             }
+
+            await logActivity({
+                actor: user._id,
+                actorName: user.name,
+                actorEmail: user.email,
+                action: "USER_LOGIN",
+                category: "auth",
+                targetTitle: user.email,
+                details: "Signed in via Google OAuth"
+            });
 
             res.redirect("/");
         });
@@ -52,11 +66,28 @@ router.post("/register", async (req, res) => {
         }
 
         const hashedPassword = await bcrypt.hash(password, 10);
+        const normalizedEmail = email.trim().toLowerCase();
+        const adminEmails = (process.env.ADMIN_EMAIL || "")
+            .split(",")
+            .map(item => item.trim().toLowerCase())
+            .filter(Boolean);
+        const role = adminEmails.includes(normalizedEmail) ? "admin" : "user";
 
         const user = await User.create({
             name,
-            email,
-            password: hashedPassword
+            email: normalizedEmail,
+            password: hashedPassword,
+            role
+        });
+
+        await logActivity({
+            actor: user._id,
+            actorName: user.name,
+            actorEmail: user.email,
+            action: "USER_REGISTERED",
+            category: "auth",
+            targetTitle: user.email,
+            details: `New account registered (${user.email})`
         });
 
         res.status(201).json({
@@ -64,7 +95,8 @@ router.post("/register", async (req, res) => {
             user: {
                 id: user._id,
                 name: user.name,
-                email: user.email
+                email: user.email,
+                role: user.role
             }
         });
 
@@ -102,14 +134,31 @@ router.post("/login", async (req, res) => {
             });
         }
 
+        if (user.isActive === false) {
+            return res.status(403).json({
+                message: "Your account has been deactivated by an administrator"
+            });
+        }
+
         req.session.userId = user._id;
+
+        await logActivity({
+            actor: user._id,
+            actorName: user.name,
+            actorEmail: user.email,
+            action: "USER_LOGIN",
+            category: "auth",
+            targetTitle: user.email,
+            details: "Logged in with email and password"
+        });
 
         res.json({
             message: "Login successful",
             user: {
                 id: user._id,
                 name: user.name,
-                email: user.email
+                email: user.email,
+                role: user.role || "user"
             }
         });
 
@@ -120,24 +169,53 @@ router.post("/login", async (req, res) => {
     }
 });
 
-router.get("/check", (req, res) => {
+router.get("/check", async (req, res) => {
     if (!req.session.userId) {
         return res.status(401).json({
             message: "Not logged in"
         });
     }
 
-    res.json({
-        loggedIn: true,
-        userId: req.session.userId
-    });
+    try {
+        const user = await User.findById(req.session.userId).select("name email role isActive");
+
+        if (!user || user.isActive === false) {
+            req.session.destroy(() => {});
+            return res.status(401).json({
+                message: "Account unavailable"
+            });
+        }
+
+        res.json({
+            loggedIn: true,
+            userId: user._id,
+            name: user.name,
+            email: user.email,
+            role: user.role || "user"
+        });
+    } catch (err) {
+        res.status(500).json({
+            message: "Unable to verify login"
+        });
+    }
 });
 
 router.post("/logout", (req, res) => {
-    req.session.destroy((err) => {
+    const actorId = req.session ? req.session.userId : null;
+
+    req.session.destroy(async (err) => {
         if (err) {
             return res.status(500).json({
                 message: "Logout failed"
+            });
+        }
+
+        if (actorId) {
+            await logActivity({
+                actor: actorId,
+                action: "USER_LOGOUT",
+                category: "auth",
+                details: "User logged out"
             });
         }
 

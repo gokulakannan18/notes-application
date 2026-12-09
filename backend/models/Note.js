@@ -44,6 +44,42 @@ const attachmentSchema = new mongoose.Schema({
         default: Date.now
     }
 });
+
+const versionSchema = new mongoose.Schema({
+    title: {
+        type: String,
+        required: true
+    },
+    description: {
+        type: String,
+        default: ""
+    },
+    category: {
+        type: String,
+        default: "Personal"
+    },
+    tags: {
+        type: [String],
+        default: []
+    },
+    checklist: {
+        type: [checklistItemSchema],
+        default: []
+    },
+    savedBy: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "User",
+        default: null
+    },
+    savedByName: {
+        type: String,
+        default: ""
+    },
+    savedAt: {
+        type: Date,
+        default: Date.now
+    }
+});
 const noteSchema = new mongoose.Schema({
     title: {
         type: String,
@@ -68,6 +104,14 @@ const noteSchema = new mongoose.Schema({
     isArchived: {
         type: Boolean,
         default: false
+    },
+    isTrashed: {
+        type: Boolean,
+        default: false
+    },
+    trashedAt: {
+        type: Date,
+        default: null
     },
     folder: {
         type: mongoose.Schema.Types.ObjectId,
@@ -110,6 +154,10 @@ const noteSchema = new mongoose.Schema({
     },
     attachments: {
         type: [attachmentSchema],
+        default: []
+    },
+    versions: {
+        type: [versionSchema],
         default: []
     },
     sharedWith: {

@@ -1,6 +1,7 @@
 const Note = require("../models/Note");
 const User = require("../models/User");
 const transporter = require("../config/mailer");
+const { logActivity } = require("../utils/activityLogger");
 
 let checking = false;
 
@@ -16,6 +17,7 @@ async function checkAndSendReminderEmails(mailTransporter = transporter) {
         const dueNotes = await Note.find({
             isReminderActive: true,
             reminderEmailSent: false,
+            isTrashed: { $ne: true },
             reminderAt: { $ne: null, $lte: now }
         });
 
@@ -33,6 +35,7 @@ async function checkAndSendReminderEmails(mailTransporter = transporter) {
                     _id: dueNote._id,
                     isReminderActive: true,
                     reminderEmailSent: false,
+                    isTrashed: { $ne: true },
                     reminderAt: { $ne: null, $lte: now }
                 },
                 { $set: { reminderEmailSent: true } },
@@ -78,6 +81,15 @@ async function checkAndSendReminderEmails(mailTransporter = transporter) {
                     `
                 });
                 console.log(`Reminder email sent to ${user.email} for "${title}"`);
+                await logActivity({
+                    actor: user._id,
+                    actorName: user.name,
+                    actorEmail: user.email,
+                    action: "REMINDER_EMAIL_SENT",
+                    category: "reminders",
+                    targetTitle: title,
+                    details: `Reminder email delivered to ${user.email}`
+                });
             } catch (err) {
                 console.log("Reminder email failed:", err.message);
                 await Note.findByIdAndUpdate(note._id, {

@@ -25,6 +25,10 @@ passport.use(
                     });
                 }
 
+                if (user.isActive === false) {
+                    return done(null, false, { reason: "disabled" });
+                }
+
                 return done(null, user);
             } catch (error) {
                 return done(error, null);

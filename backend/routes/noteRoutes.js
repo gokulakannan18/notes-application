@@ -6,7 +6,8 @@ const router = express.Router();
 const Note = require("../models/Note");
 const User = require("../models/User");
 const transporter = require("../config/mailer");
-const { uploadsDir, handleAttachmentUpload } = require("../middleware/uploadMiddleware");
+const { uploadsDir, handleAttachmentUpload, deleteFileFromDisk } = require("../middleware/uploadMiddleware");
+const { logActivity } = require("../utils/activityLogger");
 
 function getUserAccess(note, userId) {
     if (!note.user) {
@@ -33,10 +34,43 @@ function getUserAccess(note, userId) {
     };
 }
 
-function deleteFileFromDisk(filename) {
-    if (!filename) return;
-    const filePath = path.join(uploadsDir, path.basename(filename));
-    fs.unlink(filePath, () => {});
+async function createVersionSnapshot(note, userId) {
+    const editor = userId ? await User.findById(userId) : null;
+    return {
+        title: note.title,
+        description: note.description || "",
+        category: note.category || "Personal",
+        tags: [...(note.tags || [])],
+        checklist: (note.checklist || []).map(item => ({
+            text: item.text,
+            completed: Boolean(item.completed),
+            dueDate: item.dueDate || ""
+        })),
+        savedBy: userId || null,
+        savedByName: editor ? editor.name : "",
+        savedAt: new Date()
+    };
+}
+
+function hasContentChanged(existingNote, updateData) {
+    if (updateData.title !== undefined && updateData.title !== existingNote.title) return true;
+    if (updateData.description !== undefined && updateData.description !== (existingNote.description || "")) return true;
+    if (updateData.category !== undefined && updateData.category !== (existingNote.category || "Personal")) return true;
+    if (updateData.tags !== undefined && JSON.stringify(updateData.tags) !== JSON.stringify(existingNote.tags || [])) return true;
+    if (updateData.checklist !== undefined) {
+        const prev = (existingNote.checklist || []).map(i => ({
+            text: i.text,
+            completed: Boolean(i.completed),
+            dueDate: i.dueDate || ""
+        }));
+        const next = updateData.checklist.map(i => ({
+            text: i.text,
+            completed: Boolean(i.completed),
+            dueDate: i.dueDate || ""
+        }));
+        if (JSON.stringify(prev) !== JSON.stringify(next)) return true;
+    }
+    return false;
 }
 
 function cleanChecklist(checklist) {
@@ -95,6 +129,14 @@ router.post("/", async (req, res) => {
             checklist: cleanedChecklist
         });
 
+        await logActivity({
+            actor: req.session.userId,
+            action: "NOTE_CREATED",
+            category: "notes",
+            targetTitle: note.title,
+            details: `Created note "${note.title}"`
+        });
+
         res.status(201).json(note);
     } catch (err) {
         res.status(400).json({ message: err.message });
@@ -148,6 +190,13 @@ router.post("/share/accept", async (req, res) => {
         }
 
         await note.save();
+        await logActivity({
+            actor: req.session.userId,
+            action: "NOTE_SHARED",
+            category: "sharing",
+            targetTitle: note.title,
+            details: `Joined shared note "${note.title}" via link as ${existingShare ? existingShare.role : linkRole}`
+        });
         res.json({ note, role: existingShare ? existingShare.role : linkRole });
     } catch (err) {
         res.status(400).json({ message: err.message });
@@ -159,11 +208,41 @@ router.get("/", async (req, res) => {
         const notes = await Note.find({
             $or: [
                 { user: req.session.userId },
-                { "sharedWith.user": req.session.userId },
+                { "sharedWith.user": req.session.userId, isTrashed: { $ne: true } },
                 { user: null }
             ]
         }).sort({ isPinned: -1, updatedAt: -1 });
         res.json(notes);
+    } catch (err) {
+        res.status(500).json({ message: err.message });
+    }
+});
+
+router.delete("/trash/empty", async (req, res) => {
+    try {
+        const trashedNotes = await Note.find({
+            isTrashed: true,
+            $or: [{ user: req.session.userId }, { user: null }]
+        });
+
+        trashedNotes.forEach(note => {
+            if (Array.isArray(note.attachments)) {
+                note.attachments.forEach(att => deleteFileFromDisk(att.filename));
+            }
+        });
+
+        await Note.deleteMany({
+            _id: { $in: trashedNotes.map(n => n._id) }
+        });
+
+        await logActivity({
+            actor: req.session.userId,
+            action: "TRASH_EMPTIED",
+            category: "notes",
+            details: `Emptied Trash (${trashedNotes.length} note(s) permanently deleted)`
+        });
+
+        res.json({ message: "Trash emptied successfully", deletedCount: trashedNotes.length });
     } catch (err) {
         res.status(500).json({ message: err.message });
     }
@@ -200,6 +279,10 @@ router.put("/:id", async (req, res) => {
             return res.status(403).json({ message: "You only have view permission for this note" });
         }
 
+        if (existingNote.isTrashed) {
+            return res.status(400).json({ message: "Restore note from Trash before editing" });
+        }
+
         const updateData = {
             ...req.body
         };
@@ -210,6 +293,9 @@ router.put("/:id", async (req, res) => {
         delete updateData.attachments;
         delete updateData.sharedWith;
         delete updateData.shareLink;
+        delete updateData.versions;
+        delete updateData.isTrashed;
+        delete updateData.trashedAt;
 
         if (!existingNote.user && req.session.userId) {
             updateData.user = req.session.userId;
@@ -254,11 +340,24 @@ router.put("/:id", async (req, res) => {
             updateData.checklist = cleanChecklist(req.body.checklist);
         }
 
+        if (hasContentChanged(existingNote, updateData)) {
+            const snapshot = await createVersionSnapshot(existingNote, req.session.userId);
+            updateData.versions = [...(existingNote.versions || []), snapshot].slice(-20);
+        }
+
         const note = await Note.findByIdAndUpdate(
             req.params.id,
             updateData,
             { new: true, runValidators: true }
         );
+
+        await logActivity({
+            actor: req.session.userId,
+            action: "NOTE_UPDATED",
+            category: "notes",
+            targetTitle: note.title,
+            details: `Updated note "${note.title}"`
+        });
 
         res.json(note);
     } catch (err) {
@@ -284,6 +383,14 @@ router.delete("/:id", async (req, res) => {
         if (Array.isArray(note.attachments)) {
             note.attachments.forEach(att => deleteFileFromDisk(att.filename));
         }
+
+        await logActivity({
+            actor: req.session.userId,
+            action: "NOTE_DELETED",
+            category: "notes",
+            targetTitle: note.title,
+            details: `Permanently deleted note "${note.title}"`
+        });
 
         res.json({ message: "Note deleted successfully" });
     } catch (err) {
@@ -474,6 +581,13 @@ router.post("/:id/attachments", handleAttachmentUpload, async (req, res) => {
         });
 
         await note.save();
+        await logActivity({
+            actor: req.session.userId,
+            action: "ATTACHMENT_UPLOADED",
+            category: "attachments",
+            targetTitle: note.title,
+            details: `Uploaded ${req.files.length} attachment(s) to "${note.title}"`
+        });
         res.status(201).json(note);
     } catch (err) {
         if (req.files) {
@@ -594,6 +708,14 @@ router.post("/:id/share/email", async (req, res) => {
         }
 
         await note.save();
+
+        await logActivity({
+            actor: req.session.userId,
+            action: "NOTE_SHARED",
+            category: "sharing",
+            targetTitle: note.title,
+            details: `Shared "${note.title}" with ${targetUser.email} (${role})`
+        });
 
         if (process.env.EMAIL_USER && process.env.EMAIL_PASS) {
             const owner = await User.findById(req.session.userId);
@@ -719,6 +841,174 @@ router.delete("/:id/share/link", async (req, res) => {
         note.sharedWith = note.sharedWith.filter(entry => !entry.viaLink);
 
         await note.save();
+        res.json(note);
+    } catch (err) {
+        res.status(400).json({ message: err.message });
+    }
+});
+
+// Trash management routes (owner only)
+router.patch("/:id/trash", async (req, res) => {
+    try {
+        const note = await Note.findById(req.params.id);
+
+        if (!note) {
+            return res.status(404).json({ message: "Note not found" });
+        }
+
+        if (!getUserAccess(note, req.session.userId).isOwner) {
+            return res.status(403).json({ message: "Only the note owner can move this note to Trash" });
+        }
+
+        note.isTrashed = true;
+        note.trashedAt = new Date();
+        note.isPinned = false;
+        await note.save();
+
+        await logActivity({
+            actor: req.session.userId,
+            action: "NOTE_TRASHED",
+            category: "notes",
+            targetTitle: note.title,
+            details: `Moved note "${note.title}" to Trash`
+        });
+
+        res.json(note);
+    } catch (err) {
+        res.status(400).json({ message: err.message });
+    }
+});
+
+router.patch("/:id/restore", async (req, res) => {
+    try {
+        const note = await Note.findById(req.params.id);
+
+        if (!note) {
+            return res.status(404).json({ message: "Note not found" });
+        }
+
+        if (!getUserAccess(note, req.session.userId).isOwner) {
+            return res.status(403).json({ message: "Only the note owner can restore this note" });
+        }
+
+        note.isTrashed = false;
+        note.trashedAt = null;
+        await note.save();
+
+        await logActivity({
+            actor: req.session.userId,
+            action: "NOTE_RESTORED",
+            category: "notes",
+            targetTitle: note.title,
+            details: `Restored note "${note.title}" from Trash`
+        });
+
+        res.json(note);
+    } catch (err) {
+        res.status(400).json({ message: err.message });
+    }
+});
+
+// Version history routes
+router.get("/:id/versions", async (req, res) => {
+    try {
+        const note = await Note.findById(req.params.id);
+
+        if (!note) {
+            return res.status(404).json({ message: "Note not found" });
+        }
+
+        if (!getUserAccess(note, req.session.userId).canView) {
+            return res.status(403).json({ message: "You do not have access to this note" });
+        }
+
+        const versions = [...(note.versions || [])].reverse();
+        res.json(versions);
+    } catch (err) {
+        res.status(400).json({ message: err.message });
+    }
+});
+
+router.post("/:id/versions/:versionId/restore", async (req, res) => {
+    try {
+        const note = await Note.findById(req.params.id);
+
+        if (!note) {
+            return res.status(404).json({ message: "Note not found" });
+        }
+
+        if (!getUserAccess(note, req.session.userId).canEdit) {
+            return res.status(403).json({ message: "You only have view permission for this note" });
+        }
+
+        if (note.isTrashed) {
+            return res.status(400).json({ message: "Restore note from Trash before restoring a version" });
+        }
+
+        const targetVersion = note.versions.id(req.params.versionId);
+
+        if (!targetVersion) {
+            return res.status(404).json({ message: "Version not found" });
+        }
+
+        const currentSnapshot = await createVersionSnapshot(note, req.session.userId);
+        note.versions = [...note.versions, currentSnapshot].slice(-20);
+
+        note.title = targetVersion.title;
+        note.description = targetVersion.description || "";
+        note.category = targetVersion.category || "Personal";
+        note.tags = [...(targetVersion.tags || [])];
+        note.checklist = (targetVersion.checklist || []).map(item => ({
+            text: item.text,
+            completed: Boolean(item.completed),
+            dueDate: item.dueDate || ""
+        }));
+
+        await note.save();
+        await logActivity({
+            actor: req.session.userId,
+            action: "VERSION_RESTORED",
+            category: "notes",
+            targetTitle: note.title,
+            details: `Restored earlier version of "${note.title}"`
+        });
+        res.json(note);
+    } catch (err) {
+        res.status(400).json({ message: err.message });
+    }
+});
+
+router.delete("/:id/versions/:versionId", async (req, res) => {
+    try {
+        const note = await Note.findById(req.params.id);
+
+        if (!note) {
+            return res.status(404).json({ message: "Note not found" });
+        }
+
+        if (!getUserAccess(note, req.session.userId).canEdit) {
+            return res.status(403).json({ message: "You only have view permission for this note" });
+        }
+
+        if (note.isTrashed) {
+            return res.status(400).json({ message: "Restore note from Trash before deleting a version" });
+        }
+
+        const targetVersion = note.versions.id(req.params.versionId);
+
+        if (!targetVersion) {
+            return res.status(404).json({ message: "Version not found" });
+        }
+
+        note.versions.pull(req.params.versionId);
+        await note.save();
+        await logActivity({
+            actor: req.session.userId,
+            action: "VERSION_DELETED",
+            category: "notes",
+            targetTitle: note.title,
+            details: `Deleted a saved version from "${note.title}"`
+        });
         res.json(note);
     } catch (err) {
         res.status(400).json({ message: err.message });
