@@ -2769,6 +2769,11 @@ function renderRemindersDashboard() {
     document.getElementById("overdueReminderCount").textContent =
         overdueReminders.length;
 
+    const completedCountEl = document.getElementById("completedReminderCount");
+    if (completedCountEl) {
+        completedCountEl.textContent = completedReminders.length;
+    }
+
     let filteredReminders = [...activeReminders, ...completedReminders];
 
     if (currentReminderFilter === "upcoming") {
