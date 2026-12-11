@@ -191,9 +191,15 @@ function syncUpdatedNote(updatedNote) {
 
     displayNotes();
     updateDailyTaskCount();
+    updateHomeReminderCount();
 
     if (!dailyTasksDashboard.classList.contains("hidden")) {
         renderDailyTasksDashboard();
+    }
+
+    const remindersDash = document.getElementById("remindersDashboard");
+    if (remindersDash && !remindersDash.classList.contains("hidden")) {
+        renderRemindersDashboard();
     }
 }
 
@@ -715,12 +721,15 @@ function showToast(title, message, type = "success") {
     toast.innerHTML = `
         <div class="toast-icon">${icon}</div>
         <div class="toast-content">
-            <div class="toast-title">${title}</div>
-            <div class="toast-message">${message}</div>
+            <div class="toast-title"></div>
+            <div class="toast-message"></div>
         </div>
         <button class="toast-close">&times;</button>
         <div class="toast-progress"></div>
     `;
+
+    toast.querySelector(".toast-title").textContent = title;
+    toast.querySelector(".toast-message").textContent = message;
 
     toastContainer.appendChild(toast);
 
@@ -1464,7 +1473,7 @@ async function performNoteSave(isAutoSave = false) {
 
     if (!noteData.title || !hasContent) {
         if (!isAutoSave) {
-            alert("Please enter a title and a description, task, or attachment");
+            showToast("Missing Details", "Please enter a title and a description, task, or attachment.", "warning");
         }
         return null;
     }
@@ -1626,7 +1635,7 @@ noteForm.addEventListener("submit", async (e) => {
         getNotes();
     } catch (error) {
         setAutoSaveStatus("Save failed", "error");
-        alert(error.message);
+        showToast("Error", error.message, "error");
     }
 });
 
@@ -1637,7 +1646,6 @@ function editNote(note) {
 
     noteTitle.value = note.title;
     noteDescription.value = note.description;
-    noteCategory.value = note.category;
 
     formTitle.textContent = "Edit Note";
     setAutoSaveStatus("");
@@ -1697,6 +1705,13 @@ async function deleteNote(id) {
                 if (editingId === id) {
                     noteFormContainer.classList.add("hidden");
                     editingId = null;
+                }
+
+                if (currentFilter === "single-" + id) {
+                    currentFilter = "all";
+                    sectionTitle.textContent = "All Notes";
+                    const allBtn = document.querySelector('.nav-btn[data-filter="all"]');
+                    if (allBtn) allBtn.classList.add("active");
                 }
 
                 await getNotes();
@@ -2191,7 +2206,7 @@ addFolderBtn.addEventListener("click", () => {
                 return;
             }
 
-            modal.classList.add("hidden");
+            resetCustomModal();
 
             await loadFolders();
 
@@ -2258,7 +2273,7 @@ addCategoryBtn.addEventListener("click", () => {
             const data = await response.json();
 
             if (response.ok) {
-                modal.classList.add("hidden");
+                resetCustomModal();
                 await loadCategories();
 
                 showToast(
@@ -2329,10 +2344,10 @@ if (logoutBtn) {
             if (response.ok) {
                 window.location.href = "login.html";
             } else {
-                alert(data.message);
+                showToast("Logout Failed", data.message || "Unable to log out.", "error");
             }
         } catch (error) {
-            alert("Logout failed. Please try again.");
+            showToast("Logout Failed", "Logout failed. Please try again.", "error");
         }
     });
 }
@@ -2655,10 +2670,6 @@ async function requestNotificationPermission() {
 requestNotificationPermission();
 
 function checkReminders() {
-    if (!("Notification" in window) || Notification.permission !== "granted") {
-        return;
-    }
-
     const now = new Date();
 
     notes.forEach(note => {
@@ -2674,7 +2685,7 @@ function checkReminders() {
                 return;
             }
 
-          showReminderNotification(note);
+            showReminderNotification(note);
             localStorage.setItem(reminderKey, "notified");
         }
     });
@@ -2818,68 +2829,52 @@ function renderRemindersDashboard() {
         const reminderCard = document.createElement("div");
         reminderCard.className = "reminder-dashboard-card" + (isCompleted ? " completed-reminder-card" : "");
 
-        reminderCard.innerHTML = `
-            <div class="reminder-card-content">
+        const cardContent = document.createElement("div");
+        cardContent.className = "reminder-card-content";
 
-                <div class="reminder-card-top">
+        const cardTop = document.createElement("div");
+        cardTop.className = "reminder-card-top";
 
-                    <span class="reminder-status ${statusClass}">
-                        ${statusLabel}
-                    </span>
+        const statusBadge = document.createElement("span");
+        statusBadge.className = `reminder-status ${statusClass}`;
+        statusBadge.textContent = statusLabel;
 
-                    <span class="reminder-date">
-                        ${reminderDate.toLocaleDateString()}
-                    </span>
+        const dateEl = document.createElement("span");
+        dateEl.className = "reminder-date";
+        dateEl.textContent = reminderDate.toLocaleDateString();
 
-                </div>
+        cardTop.append(statusBadge, dateEl);
 
-                <h3>${note.title || "Untitled Note"}</h3>
+        const titleEl = document.createElement("h3");
+        titleEl.textContent = note.title || "Untitled Note";
 
-                <p class="reminder-description">
-                    ${note.description || "No description"}
-                </p>
+        const descEl = document.createElement("p");
+        descEl.className = "reminder-description";
+        descEl.textContent = note.description || "No description";
 
-                <div class="reminder-card-bottom">
+        const cardBottom = document.createElement("div");
+        cardBottom.className = "reminder-card-bottom";
 
-                    <span class="reminder-time">
-                        ${reminderDate.toLocaleTimeString([], {
-                            hour: "2-digit",
-                            minute: "2-digit"
-                        })}
-                    </span>
+        const timeEl = document.createElement("span");
+        timeEl.className = "reminder-time";
+        timeEl.textContent = reminderDate.toLocaleTimeString([], {
+            hour: "2-digit",
+            minute: "2-digit"
+        });
 
-                    <div class="reminder-actions">
+        const actionsEl = document.createElement("div");
+        actionsEl.className = "reminder-actions";
 
-                        ${isCompleted ? "" : '<button class="reminder-complete-btn">Complete</button>'}
-
-                        <button class="reminder-delete-btn">
-                            Delete
-                        </button>
-
-                        ${isCompleted ? "" : '<button class="reminder-view-btn">View Note</button>'}
-
-                    </div>
-
-                </div>
-
-            </div>
-        `;
-        const viewBtn = reminderCard.querySelector(".reminder-view-btn");
-        if (viewBtn) {
-            viewBtn.addEventListener("click", () => {
-                viewSingleNote(note);
-            });
-        }
-
-        const completeBtn = reminderCard.querySelector(".reminder-complete-btn");
-        if (completeBtn) {
+        if (!isCompleted) {
+            const completeBtn = document.createElement("button");
+            completeBtn.className = "reminder-complete-btn";
+            completeBtn.textContent = "Complete";
             completeBtn.addEventListener("click", () => {
                 showReminderConfirm(
                     "Complete Reminder?",
                     "This reminder will be moved to Completed.",
                     "Complete",
                     async () => {
-
                         try {
                             const response = await fetch(`/api/notes/${note._id}`, {
                                 method: "PUT",
@@ -2900,53 +2895,68 @@ function renderRemindersDashboard() {
 
                             await getNotes();
                             renderRemindersDashboard();
-
                         } catch (error) {
                             console.error(error);
-                            alert(error.message);
+                            showToast("Error", error.message, "error");
                         }
                     }
                 );
             });
+            actionsEl.appendChild(completeBtn);
         }
-reminderCard.querySelector(".reminder-delete-btn")
-    .addEventListener("click", () => {
 
-        showReminderConfirm(
-            "Delete Reminder?",
-            "Are you sure you want to permanently remove this reminder? Your note will not be deleted.",
-            "Delete",
-            async () => {
+        const deleteBtn = document.createElement("button");
+        deleteBtn.className = "reminder-delete-btn";
+        deleteBtn.textContent = "Delete";
+        deleteBtn.addEventListener("click", () => {
+            showReminderConfirm(
+                "Delete Reminder?",
+                "Are you sure you want to permanently remove this reminder? Your note will not be deleted.",
+                "Delete",
+                async () => {
+                    try {
+                        const response = await fetch(`/api/notes/${note._id}`, {
+                            method: "PUT",
+                            headers: {
+                                "Content-Type": "application/json"
+                            },
+                            body: JSON.stringify({
+                                isReminderActive: false,
+                                isReminderCompleted: false,
+                                reminderAt: null
+                            })
+                        });
 
-                try {
-                    const response = await fetch(`/api/notes/${note._id}`, {
-                        method: "PUT",
-                        headers: {
-                            "Content-Type": "application/json"
-                        },
-                        body: JSON.stringify({
-                            isReminderActive: false,
-                            isReminderCompleted: false,
-                            reminderAt: null
-                        })
-                    });
+                        const result = await response.json();
 
-                    const result = await response.json();
+                        if (!response.ok) {
+                            throw new Error(result.message || "Unable to delete reminder");
+                        }
 
-                    if (!response.ok) {
-                        throw new Error(result.message || "Unable to delete reminder");
+                        await getNotes();
+                        renderRemindersDashboard();
+                    } catch (error) {
+                        console.error(error);
+                        showToast("Error", error.message, "error");
                     }
-
-                    await getNotes();
-                    renderRemindersDashboard();
-
-                } catch (error) {
-                    console.error(error);
-                    alert(error.message);
                 }
-            }
-        );
-    });
+            );
+        });
+        actionsEl.appendChild(deleteBtn);
+
+        if (!isCompleted) {
+            const viewBtn = document.createElement("button");
+            viewBtn.className = "reminder-view-btn";
+            viewBtn.textContent = "View Note";
+            viewBtn.addEventListener("click", () => {
+                viewSingleNote(note);
+            });
+            actionsEl.appendChild(viewBtn);
+        }
+
+        cardBottom.append(timeEl, actionsEl);
+        cardContent.append(cardTop, titleEl, descEl, cardBottom);
+        reminderCard.appendChild(cardContent);
         remindersList.appendChild(reminderCard);
 
     });
@@ -3208,13 +3218,10 @@ async function loadAdminDashboard() {
 function renderAdminStats(stats) {
     adminStatUsers.textContent = stats.totalUsers || 0;
     adminStatUsersSub.textContent = `${stats.activeUsers || 0} active • ${stats.inactiveUsers || 0} suspended • ${stats.adminUsers || 0} admin`;
-
     adminStatNotes.textContent = stats.totalNotes || 0;
     adminStatNotesSub.textContent = `${stats.activeNotes || 0} active • ${stats.trashedNotes || 0} in Trash • ${stats.totalCategories || 0} categories`;
-
     adminStatShared.textContent = stats.sharedNotes || 0;
     adminStatRemindersSub.textContent = `${stats.activeReminders || 0} active reminders • ${stats.sentReminders || 0} emails sent`;
-
     adminStatAttachments.textContent = stats.totalAttachments || 0;
     adminStatStorageSub.textContent = `${formatFileSize(stats.totalStorageBytes || 0)} used • ${stats.totalVersions || 0} versions`;
 }

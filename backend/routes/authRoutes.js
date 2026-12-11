@@ -57,7 +57,8 @@ router.post("/register", async (req, res) => {
             });
         }
 
-        const existingUser = await User.findOne({ email });
+        const normalizedEmail = typeof email === "string" ? email.trim().toLowerCase() : "";
+        const existingUser = await User.findOne({ email: normalizedEmail });
 
         if (existingUser) {
             return res.status(400).json({
@@ -66,7 +67,6 @@ router.post("/register", async (req, res) => {
         }
 
         const hashedPassword = await bcrypt.hash(password, 10);
-        const normalizedEmail = email.trim().toLowerCase();
         const adminEmails = (process.env.ADMIN_EMAIL || "")
             .split(",")
             .map(item => item.trim().toLowerCase())
@@ -117,7 +117,8 @@ router.post("/login", async (req, res) => {
             });
         }
 
-        const user = await User.findOne({ email });
+        const normalizedEmail = typeof email === "string" ? email.trim().toLowerCase() : "";
+        const user = await User.findOne({ email: normalizedEmail });
 
         if (!user) {
             return res.status(401).json({
@@ -259,7 +260,8 @@ router.post("/forgot-password", async (req, res) => {
 
         await user.save();
 
-        const resetLink = `http://localhost:5000/reset-password.html?token=${resetToken}`;
+        const baseUrl = `${req.protocol}://${req.get("host")}`;
+        const resetLink = `${baseUrl}/reset-password.html?token=${resetToken}`;
 
         await transporter.sendMail({
             from: `"Notes App" <${process.env.EMAIL_USER}>`,

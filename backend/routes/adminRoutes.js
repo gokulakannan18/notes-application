@@ -286,6 +286,10 @@ router.delete("/users/:id", async (req, res) => {
         });
 
         await Note.deleteMany({ user: targetUser._id });
+        await Category.deleteMany({ user: targetUser._id });
+        await Folder.deleteMany({ user: targetUser._id });
+        await Category.updateMany({ hiddenBy: targetUser._id }, { $pull: { hiddenBy: targetUser._id } });
+        await Folder.updateMany({ hiddenBy: targetUser._id }, { $pull: { hiddenBy: targetUser._id } });
         await Note.updateMany(
             { "sharedWith.user": targetUser._id },
             { $pull: { sharedWith: { user: targetUser._id } } }

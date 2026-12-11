@@ -10,11 +10,11 @@ const { uploadsDir, handleAttachmentUpload, deleteFileFromDisk } = require("../m
 const { logActivity } = require("../utils/activityLogger");
 
 function getUserAccess(note, userId) {
-    if (!note.user) {
-        return { isOwner: true, canEdit: true, canView: true, role: "owner" };
+    if (!note.user || !userId) {
+        return { isOwner: false, canEdit: false, canView: false, role: null };
     }
 
-    if (userId && note.user.toString() === userId.toString()) {
+    if (note.user.toString() === userId.toString()) {
         return { isOwner: true, canEdit: true, canView: true, role: "owner" };
     }
 
@@ -208,8 +208,7 @@ router.get("/", async (req, res) => {
         const notes = await Note.find({
             $or: [
                 { user: req.session.userId },
-                { "sharedWith.user": req.session.userId, isTrashed: { $ne: true } },
-                { user: null }
+                { "sharedWith.user": req.session.userId, isTrashed: { $ne: true } }
             ]
         }).sort({ isPinned: -1, updatedAt: -1 });
         res.json(notes);
@@ -222,7 +221,7 @@ router.delete("/trash/empty", async (req, res) => {
     try {
         const trashedNotes = await Note.find({
             isTrashed: true,
-            $or: [{ user: req.session.userId }, { user: null }]
+            user: req.session.userId
         });
 
         trashedNotes.forEach(note => {
@@ -407,6 +406,9 @@ router.patch("/:id/pin", async (req, res) => {
         if (!getUserAccess(note, req.session.userId).canEdit) {
             return res.status(403).json({ message: "You only have view permission for this note" });
         }
+        if (note.isTrashed) {
+            return res.status(400).json({ message: "Restore note from Trash before modifying it" });
+        }
         note.isPinned = !note.isPinned;
         await note.save();
 
@@ -428,6 +430,10 @@ router.patch("/:id/favorite", async (req, res) => {
             return res.status(403).json({ message: "You only have view permission for this note" });
         }
 
+        if (note.isTrashed) {
+            return res.status(400).json({ message: "Restore note from Trash before modifying it" });
+        }
+
         note.isFavorite = !note.isFavorite;
         await note.save();
 
@@ -447,6 +453,10 @@ router.patch("/:id/archive", async (req, res) => {
 
         if (!getUserAccess(note, req.session.userId).canEdit) {
             return res.status(403).json({ message: "You only have view permission for this note" });
+        }
+
+        if (note.isTrashed) {
+            return res.status(400).json({ message: "Restore note from Trash before modifying it" });
         }
 
         note.isArchived = !note.isArchived;
@@ -474,6 +484,9 @@ router.post("/:id/checklist", async (req, res) => {
         if (!getUserAccess(note, req.session.userId).canEdit) {
             return res.status(403).json({ message: "You only have view permission for this note" });
         }
+        if (note.isTrashed) {
+            return res.status(400).json({ message: "Restore note from Trash before modifying tasks" });
+        }
         note.checklist.push({
             text,
             completed: Boolean(req.body.completed),
@@ -496,6 +509,10 @@ router.patch("/:id/checklist/:taskId", async (req, res) => {
 
         if (!getUserAccess(note, req.session.userId).canEdit) {
             return res.status(403).json({ message: "You only have view permission for this note" });
+        }
+
+        if (note.isTrashed) {
+            return res.status(400).json({ message: "Restore note from Trash before modifying tasks" });
         }
 
         const task = note.checklist.id(req.params.taskId);
@@ -540,6 +557,10 @@ router.delete("/:id/checklist/:taskId", async (req, res) => {
             return res.status(403).json({ message: "You only have view permission for this note" });
         }
 
+        if (note.isTrashed) {
+            return res.status(400).json({ message: "Restore note from Trash before modifying tasks" });
+        }
+
         const task = note.checklist.id(req.params.taskId);
 
         if (!task) {
@@ -569,6 +590,10 @@ router.post("/:id/attachments", handleAttachmentUpload, async (req, res) => {
         if (!getUserAccess(note, req.session.userId).canEdit) {
             req.files.forEach(file => deleteFileFromDisk(file.filename));
             return res.status(403).json({ message: "You only have view permission for this note" });
+        }
+        if (note.isTrashed) {
+            req.files.forEach(file => deleteFileFromDisk(file.filename));
+            return res.status(400).json({ message: "Restore note from Trash before adding attachments" });
         }
         req.files.forEach(file => {
             note.attachments.push({
@@ -646,6 +671,10 @@ router.delete("/:id/attachments/:attachmentId", async (req, res) => {
             return res.status(403).json({ message: "You only have view permission for this note" });
         }
 
+        if (note.isTrashed) {
+            return res.status(400).json({ message: "Restore note from Trash before deleting attachments" });
+        }
+
         const attachment = note.attachments.id(req.params.attachmentId);
 
         if (!attachment) {
@@ -720,8 +749,7 @@ router.post("/:id/share/email", async (req, res) => {
         if (process.env.EMAIL_USER && process.env.EMAIL_PASS) {
             const owner = await User.findById(req.session.userId);
             const ownerName = owner ? owner.name : "A user";
-            const port = process.env.PORT || 5000;
-            const noteLink = `http://localhost:${port}/index.html`;
+            const noteLink = `${req.protocol}://${req.get("host")}/index.html`;
 
             try {
                 await transporter.sendMail({

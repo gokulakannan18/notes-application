@@ -13,6 +13,7 @@ const folderRoutes = require("./routes/folderRoutes");
 const categoryRoutes = require("./routes/categoryRoutes");
 const adminRoutes = require("./routes/adminRoutes");
 const User = require("./models/User");
+const Category = require("./models/Category");
 const { startReminderScheduler } = require("./services/reminderScheduler");
 
 const app = express();
@@ -77,6 +78,8 @@ async function ensureDefaultAdmin() {
 mongoose.connect(process.env.MONGO_URI)
     .then(async () => {
         console.log("MongoDB Connected");
+        await Category.collection.dropIndex("name_1").catch(() => {});
+        await Category.syncIndexes().catch(() => {});
         await ensureDefaultAdmin();
         startReminderScheduler();
         app.listen(process.env.PORT, () => {
