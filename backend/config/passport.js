@@ -3,13 +3,15 @@ const GoogleStrategy = require("passport-google-oauth20").Strategy;
 const User = require("../models/User");
 
 if (process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET) {
+    const rawCallback = process.env.GOOGLE_CALLBACK_URL || "";
+    const useRelativeCallback = !rawCallback || (process.env.NODE_ENV === "production" && rawCallback.includes("localhost"));
+
     passport.use(
         new GoogleStrategy(
             {
                 clientID: process.env.GOOGLE_CLIENT_ID,
                 clientSecret: process.env.GOOGLE_CLIENT_SECRET,
-
-                callbackURL: process.env.GOOGLE_CALLBACK_URL || "/api/auth/google/callback",
+                callbackURL: useRelativeCallback ? "/api/auth/google/callback" : rawCallback,
                 proxy: true,
                 scope: ["profile", "email"],
                 passReqToCallback: false

@@ -8,11 +8,22 @@ const { logActivity } = require("../utils/activityLogger");
 const router = express.Router();
 const googleAuthConfigured = Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET);
 
+function getGoogleCallbackUrl(req) {
+    const host = (req.get("x-forwarded-host") || req.get("host") || "").split(",")[0].trim();
+    const isLocalHost = host.startsWith("localhost") || host.startsWith("127.0.0.1");
+    if (!isLocalHost || !process.env.GOOGLE_CALLBACK_URL) {
+        const proto = (req.get("x-forwarded-proto") || req.protocol || "http").split(",")[0].trim();
+        return `${proto}://${host}/api/auth/google/callback`;
+    }
+    return process.env.GOOGLE_CALLBACK_URL;
+}
+
 router.get("/google", (req, res, next) => {
     if (!googleAuthConfigured) {
         return res.redirect("/login.html?error=google");
     }
     passport.authenticate("google", {
+        callbackURL: getGoogleCallbackUrl(req),
         scope: ["profile", "email"],
         prompt: "select_account"
     })(req, res, next);
@@ -22,7 +33,9 @@ router.get("/google/callback", (req, res, next) => {
     if (!googleAuthConfigured) {
         return res.redirect("/login.html?error=google");
     }
-    passport.authenticate("google", (err, user, info) => {
+    passport.authenticate("google", {
+        callbackURL: getGoogleCallbackUrl(req)
+    }, (err, user, info) => {
         if (err || !user) {
             if (info && info.reason === "disabled") {
                 return res.redirect("/login.html?error=disabled");

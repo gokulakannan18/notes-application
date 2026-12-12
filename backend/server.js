@@ -1,13 +1,13 @@
+const path = require("path");
 const dotenv = require("dotenv");
-dotenv.config();
+dotenv.config({ path: path.join(__dirname, ".env") });
 const dns = require("dns");
-if (process.env.NODE_ENV !== "production" && process.env.MONGO_URI && process.env.MONGO_URI.startsWith("mongodb+srv://")) {
+if (process.platform === "win32" && process.env.MONGO_URI && process.env.MONGO_URI.startsWith("mongodb+srv://")) {
     dns.setServers(["8.8.8.8", "1.1.1.1"]);
 }
 const express = require("express");
 const passport = require("./config/passport");
 const mongoose = require("mongoose");
-const path = require("path");
 const session = require("express-session");
 const MongoStore = require("connect-mongo").default;
 
@@ -21,7 +21,6 @@ const Category = require("./models/Category");
 const { startReminderScheduler } = require("./services/reminderScheduler");
 
 const app = express();
-const isProduction = process.env.NODE_ENV === "production";
 const PORT = process.env.PORT || 5000;
 
 app.set("trust proxy", 1);
@@ -43,7 +42,7 @@ app.use(session({
         maxAge: 1000 * 60 * 60 * 24,
         httpOnly: true,
         sameSite: "lax",
-        secure: isProduction
+        secure: "auto"
     }
 }));
 

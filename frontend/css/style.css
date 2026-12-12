@@ -31,6 +31,7 @@ body {
 .container {
     display: flex;
     min-height: 100vh;
+    min-height: 100dvh;
 }
 
 .sidebar {
@@ -541,6 +542,7 @@ body.dark-mode .autosave-status.is-error {
         position: fixed;
         inset: 0;
         background: rgba(15, 23, 42, 0.45);
+        -webkit-backdrop-filter: blur(2px);
         backdrop-filter: blur(2px);
         z-index: 1040;
         opacity: 0;
@@ -753,6 +755,7 @@ body.dark-mode .note-actions button:hover {
 
 .auth-container {
     min-height: 100vh;
+    min-height: 100dvh;
     display: flex;
     justify-content: center;
     align-items: center;
@@ -1326,6 +1329,7 @@ body.dark-mode .sidebar-toggle {
     position: fixed;
     inset: 0;
     background: rgba(15, 23, 42, 0.45);
+    -webkit-backdrop-filter: blur(4px);
     backdrop-filter: blur(4px);
     display: flex;
     align-items: center;
@@ -2208,6 +2212,7 @@ body.dark-mode .delete-modal-icon {
     position: fixed;
     inset: 0;
     background: rgba(0, 0, 0, 0.55);
+    -webkit-backdrop-filter: blur(4px);
     backdrop-filter: blur(4px);
     display: flex;
     align-items: center;
