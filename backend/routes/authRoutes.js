@@ -6,12 +6,22 @@ const User = require("../models/User");
 const transporter = require("../config/mailer");
 const { logActivity } = require("../utils/activityLogger");
 const router = express.Router();
-router.get("/google", passport.authenticate("google", {
-    scope: ["profile", "email"],
-    prompt: "select_account"
-}));
+const googleAuthConfigured = Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET);
+
+router.get("/google", (req, res, next) => {
+    if (!googleAuthConfigured) {
+        return res.redirect("/login.html?error=google");
+    }
+    passport.authenticate("google", {
+        scope: ["profile", "email"],
+        prompt: "select_account"
+    })(req, res, next);
+});
 
 router.get("/google/callback", (req, res, next) => {
+    if (!googleAuthConfigured) {
+        return res.redirect("/login.html?error=google");
+    }
     passport.authenticate("google", (err, user, info) => {
         if (err || !user) {
             if (info && info.reason === "disabled") {

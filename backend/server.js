@@ -1,5 +1,9 @@
 const dotenv = require("dotenv");
 dotenv.config();
+const dns = require("dns");
+if (process.env.NODE_ENV !== "production" && process.env.MONGO_URI && process.env.MONGO_URI.startsWith("mongodb+srv://")) {
+    dns.setServers(["8.8.8.8", "1.1.1.1"]);
+}
 const express = require("express");
 const passport = require("./config/passport");
 const mongoose = require("mongoose");
@@ -17,6 +21,11 @@ const Category = require("./models/Category");
 const { startReminderScheduler } = require("./services/reminderScheduler");
 
 const app = express();
+const isProduction = process.env.NODE_ENV === "production";
+const PORT = process.env.PORT || 5000;
+
+app.set("trust proxy", 1);
+
 app.use(passport.initialize());
 
 app.use(express.json());
@@ -32,9 +41,15 @@ app.use(session({
     }),
     cookie: {
         maxAge: 1000 * 60 * 60 * 24,
-        httpOnly: true
+        httpOnly: true,
+        sameSite: "lax",
+        secure: isProduction
     }
 }));
+
+app.get("/health", (req, res) => {
+    res.status(200).json({ status: "ok" });
+});
 const isLoggedIn = require("./middleware/authMiddleware");
 const isAdmin = require("./middleware/adminMiddleware");
 app.use("/api/auth", authRoutes);
@@ -82,8 +97,8 @@ mongoose.connect(process.env.MONGO_URI)
         await Category.syncIndexes().catch(() => {});
         await ensureDefaultAdmin();
         startReminderScheduler();
-        app.listen(process.env.PORT, () => {
-            console.log(`Server running on port ${process.env.PORT}`);
+        app.listen(PORT, () => {
+            console.log(`Server running on port ${PORT}`);
         });
     })
     .catch((err) => {
