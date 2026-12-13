@@ -5,6 +5,23 @@ const { logActivity } = require("../utils/activityLogger");
 
 let checking = false;
 
+function formatScheduledTime(dateValue, noteTimeZone) {
+    const timeZone = noteTimeZone || process.env.DEFAULT_TIMEZONE || "Asia/Kolkata";
+    try {
+        return new Date(dateValue).toLocaleString("en-US", {
+            timeZone,
+            year: "numeric",
+            month: "short",
+            day: "numeric",
+            hour: "numeric",
+            minute: "2-digit",
+            timeZoneName: "short"
+        });
+    } catch (_) {
+        return new Date(dateValue).toLocaleString();
+    }
+}
+
 async function checkAndSendReminderEmails(mailTransporter = transporter) {
     const emailReady = mailTransporter && typeof mailTransporter.isConfigured === "function"
         ? mailTransporter.isConfigured()
@@ -48,7 +65,7 @@ async function checkAndSendReminderEmails(mailTransporter = transporter) {
 
             if (!note) continue;
 
-            const scheduledTime = new Date(note.reminderAt).toLocaleString();
+            const scheduledTime = formatScheduledTime(note.reminderAt, note.reminderTimeZone);
             const title = note.title || "Untitled Note";
             let details = note.description ? note.description.trim() : "";
 

@@ -5,6 +5,7 @@ const bcrypt = require("bcryptjs");
 const User = require("../models/User");
 const transporter = require("../config/mailer");
 const { logActivity } = require("../utils/activityLogger");
+const { getRequestBaseUrl } = require("../utils/urlHelper");
 const router = express.Router();
 const googleAuthConfigured = Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET);
 
@@ -12,8 +13,7 @@ function getGoogleCallbackUrl(req) {
     const host = (req.get("x-forwarded-host") || req.get("host") || "").split(",")[0].trim();
     const isLocalHost = host.startsWith("localhost") || host.startsWith("127.0.0.1");
     if (!isLocalHost || !process.env.GOOGLE_CALLBACK_URL) {
-        const proto = (req.get("x-forwarded-proto") || req.protocol || "http").split(",")[0].trim();
-        return `${proto}://${host}/api/auth/google/callback`;
+        return `${getRequestBaseUrl(req)}/api/auth/google/callback`;
     }
     return process.env.GOOGLE_CALLBACK_URL;
 }
@@ -283,7 +283,7 @@ router.post("/forgot-password", async (req, res) => {
 
         await user.save();
 
-        const baseUrl = `${req.protocol}://${req.get("host")}`;
+        const baseUrl = getRequestBaseUrl(req);
         const resetLink = `${baseUrl}/reset-password.html?token=${resetToken}`;
 
         await transporter.sendMail({

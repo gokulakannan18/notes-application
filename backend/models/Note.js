@@ -148,6 +148,10 @@ const noteSchema = new mongoose.Schema({
         ref: "User",
         default: null
     },
+    reminderTimeZone: {
+        type: String,
+        default: ""
+    },
     checklist: {
         type: [checklistItemSchema],
         default: []

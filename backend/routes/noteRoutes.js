@@ -8,6 +8,7 @@ const User = require("../models/User");
 const transporter = require("../config/mailer");
 const { uploadsDir, handleAttachmentUpload, deleteFileFromDisk } = require("../middleware/uploadMiddleware");
 const { logActivity } = require("../utils/activityLogger");
+const { getRequestBaseUrl } = require("../utils/urlHelper");
 
 function getUserAccess(note, userId) {
     if (!note.user || !userId) {
@@ -104,6 +105,7 @@ router.post("/", async (req, res) => {
             tags,
             reminderAt,
             isReminderActive,
+            reminderTimeZone,
             checklist
         } = req.body;
 
@@ -126,6 +128,7 @@ router.post("/", async (req, res) => {
             reminderEmailSent: false,
             user: req.session.userId,
             reminderUser: isReminderActive ? req.session.userId : null,
+            reminderTimeZone: (isReminderActive && typeof reminderTimeZone === "string") ? reminderTimeZone.trim() : "",
             checklist: cleanedChecklist
         });
 
@@ -319,6 +322,7 @@ router.put("/:id", async (req, res) => {
                 updateData.isReminderCompleted = false;
                 updateData.reminderAt = null;
                 updateData.reminderUser = null;
+                updateData.reminderTimeZone = "";
                 updateData.reminderEmailSent = false;
             }
         } else if (req.body.isReminderActive === true && req.body.reminderAt) {
@@ -329,6 +333,11 @@ router.put("/:id", async (req, res) => {
 
             updateData.isReminderCompleted = false;
             updateData.reminderUser = existingNote.reminderUser || existingNote.user || req.session.userId;
+            if (typeof req.body.reminderTimeZone === "string" && req.body.reminderTimeZone.trim()) {
+                updateData.reminderTimeZone = req.body.reminderTimeZone.trim();
+            } else {
+                updateData.reminderTimeZone = existingNote.reminderTimeZone || "";
+            }
 
             if (!existingNote.isReminderActive || oldTime !== newTime) {
                 updateData.reminderEmailSent = false;
@@ -749,7 +758,7 @@ router.post("/:id/share/email", async (req, res) => {
         if (transporter.isConfigured()) {
             const owner = await User.findById(req.session.userId);
             const ownerName = owner ? owner.name : "A user";
-            const noteLink = `${req.protocol}://${req.get("host")}/index.html`;
+            const noteLink = `${getRequestBaseUrl(req)}/index.html`;
 
             try {
                 await transporter.sendMail({

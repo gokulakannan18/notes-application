@@ -460,6 +460,7 @@ function renderFormAttachments() {
             onRemovePending: () => {
                 pendingFiles.splice(index, 1);
                 renderFormAttachments();
+                showToast("Attachment Removed", `${file.name} removed before saving.`, "delete");
             }
         });
         formAttachmentsList.appendChild(el);
@@ -481,6 +482,7 @@ async function handleSelectedFiles(fileList) {
         pendingFiles.push(...validFiles);
         renderFormAttachments();
         scheduleAutoSave();
+        showToast("Files Ready", `${validFiles.length} file(s) ready to upload.`, "info");
     }
 }
 
@@ -626,6 +628,11 @@ function getSavedTaskHandlers(noteId, taskId, onCancel, readOnly = false) {
         onToggle: async (completed) => {
             try {
                 await updateTaskInNote(noteId, taskId, { completed });
+                showToast(
+                    completed ? "Task Completed" : "Task Reopened",
+                    completed ? "Checklist task marked completed." : "Checklist task marked incomplete.",
+                    "info"
+                );
             } catch (error) {
                 showToast("Error", error.message, "error");
             }
@@ -633,6 +640,7 @@ function getSavedTaskHandlers(noteId, taskId, onCancel, readOnly = false) {
         onEdit: async ({ text, dueDate }) => {
             try {
                 await updateTaskInNote(noteId, taskId, { text, dueDate });
+                showToast("Task Updated", "Checklist task updated.");
             } catch (error) {
                 showToast("Error", error.message, "error");
             }
@@ -640,6 +648,7 @@ function getSavedTaskHandlers(noteId, taskId, onCancel, readOnly = false) {
         onDelete: async () => {
             try {
                 await deleteTaskFromNote(noteId, taskId);
+                showToast("Task Deleted", "Checklist task removed.", "delete");
             } catch (error) {
                 showToast("Error", error.message, "error");
             }
@@ -663,17 +672,24 @@ function renderFormChecklist() {
                     formChecklist[index].completed = completed;
                     renderFormChecklist();
                     scheduleAutoSave();
+                    showToast(
+                        completed ? "Task Completed" : "Task Reopened",
+                        completed ? "Checklist task marked completed." : "Checklist task marked incomplete.",
+                        "info"
+                    );
                 },
                 onEdit: ({ text, dueDate }) => {
                     formChecklist[index].text = text;
                     formChecklist[index].dueDate = dueDate;
                     renderFormChecklist();
                     scheduleAutoSave();
+                    showToast("Task Updated", "Checklist task updated.");
                 },
                 onDelete: () => {
                     formChecklist.splice(index, 1);
                     renderFormChecklist();
                     scheduleAutoSave();
+                    showToast("Task Deleted", "Checklist task removed.", "delete");
                 },
                 onCancel: renderFormChecklist
             };
@@ -706,6 +722,7 @@ reminderTime.addEventListener("focus", setReminderMinimum);
 
 function showToast(title, message, type = "success") {
     const toastContainer = document.getElementById("toastContainer");
+    if (!toastContainer) return;
 
     const toast = document.createElement("div");
     toast.className = `toast toast-${type}`;
@@ -716,6 +733,10 @@ function showToast(title, message, type = "success") {
         icon = "🗑";
     } else if (type === "error") {
         icon = "✕";
+    } else if (type === "warning") {
+        icon = "!";
+    } else if (type === "info") {
+        icon = "i";
     }
 
     toast.innerHTML = `
@@ -1191,10 +1212,14 @@ if (note.checklist && note.checklist.length > 0) {
 
         const handleCardAdd = async () => {
             const text = quickInput.value.trim();
-            if (!text) return;
+            if (!text) {
+                showToast("Task Required", "Please enter a task description.", "warning");
+                return;
+            }
 
             try {
                 await addTaskToNote(note._id, text, quickDateInput.value);
+                showToast("Task Added", "Task added to checklist.");
             } catch (error) {
                 showToast("Error", error.message, "error");
             }
@@ -1384,6 +1409,8 @@ async function handleAddFormTask() {
     const dueDate = newTaskDate.value || "";
 
     if (!text) {
+        showToast("Task Required", "Please enter a task description.", "warning");
+        newTaskInput.focus();
         return;
     }
 
@@ -1392,6 +1419,7 @@ async function handleAddFormTask() {
             await addTaskToNote(editingId, text, dueDate);
             newTaskInput.value = "";
             newTaskInput.focus();
+            showToast("Task Added", "Task added to checklist.");
         } catch (error) {
             showToast("Error", error.message, "error");
         }
@@ -1401,6 +1429,7 @@ async function handleAddFormTask() {
         newTaskInput.focus();
         renderFormChecklist();
         scheduleAutoSave();
+        showToast("Task Added", "Task added to checklist.");
     }
 }
 
@@ -1444,9 +1473,11 @@ function buildNotePayload(includeReminder) {
         if (reminderToggle.checked && reminderDate.value && reminderTime.value) {
             data.reminderAt = new Date(`${reminderDate.value}T${reminderTime.value}`).toISOString();
             data.isReminderActive = true;
+            data.reminderTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || "";
         } else if (!reminderToggle.checked) {
             data.reminderAt = null;
             data.isReminderActive = false;
+            data.reminderTimeZone = "";
         }
     }
 
@@ -1508,6 +1539,9 @@ async function performNoteSave(isAutoSave = false) {
         if (!isUpdate) {
             editingId = savedNote._id;
             formTitle.textContent = "Edit Note";
+            if (isAutoSave) {
+                showToast("Note Created", "New note saved automatically.");
+            }
         }
 
         if (pendingFiles.length > 0) {
@@ -1531,6 +1565,7 @@ async function performNoteSave(isAutoSave = false) {
     } catch (error) {
         if (currentSession === formSessionId && isAutoSave) {
             setAutoSaveStatus("Save failed", "error");
+            showToast("Auto-Save Failed", error.message || "Could not auto-save note.", "error");
         }
         throw error;
     } finally {
@@ -2318,9 +2353,11 @@ themeBtn.addEventListener("click", () => {
     if (document.body.classList.contains("dark-mode")) {
         themeBtn.textContent = "Light Mode";
         localStorage.setItem("theme", "dark");
+        showToast("Theme Updated", "Switched to Dark Mode.", "info");
     } else {
         themeBtn.textContent = "Dark Mode";
         localStorage.setItem("theme", "light");
+        showToast("Theme Updated", "Switched to Light Mode.", "info");
     }
 });
 
@@ -2342,6 +2379,7 @@ if (logoutBtn) {
             const data = await response.json();
 
             if (response.ok) {
+                sessionStorage.setItem("logoutSuccess", "true");
                 window.location.href = "login.html";
             } else {
                 showToast("Logout Failed", data.message || "Unable to log out.", "error");
@@ -2617,10 +2655,12 @@ if (sessionStorage.getItem("loginSuccess")) {
 reminderToggle.addEventListener("change", function () {
     if (reminderToggle.checked) {
         reminderFields.classList.remove("hidden");
+        showToast("Reminder Enabled", "Choose a date and time for your reminder.", "info");
     } else {
         reminderFields.classList.add("hidden");
         reminderDate.value = "";
         reminderTime.value = "";
+        showToast("Reminder Cleared", "Reminder turned off for this note.", "info");
     }
 });
 
@@ -2895,6 +2935,7 @@ function renderRemindersDashboard() {
 
                             await getNotes();
                             renderRemindersDashboard();
+                            showToast("Reminder Completed", `"${note.title || "Note"}" reminder marked completed.`);
                         } catch (error) {
                             console.error(error);
                             showToast("Error", error.message, "error");
@@ -2935,6 +2976,7 @@ function renderRemindersDashboard() {
 
                         await getNotes();
                         renderRemindersDashboard();
+                        showToast("Reminder Deleted", `Reminder removed from "${note.title || "Note"}".`, "delete");
                     } catch (error) {
                         console.error(error);
                         showToast("Error", error.message, "error");
@@ -3191,7 +3233,7 @@ function openAdminDashboard() {
     loadAdminDashboard();
 }
 
-async function loadAdminDashboard() {
+async function loadAdminDashboard(showNotification = false) {
     try {
         const res = await fetch("/api/admin/overview");
         const data = await res.json();
@@ -3210,6 +3252,9 @@ async function loadAdminDashboard() {
         renderAdminUsers();
         renderAdminActivities();
         renderAdminNotes();
+        if (showNotification) {
+            showToast("Admin Updated", "Dashboard data refreshed.");
+        }
     } catch (err) {
         showToast("Admin Error", err.message, "error");
     }
@@ -3506,7 +3551,7 @@ if (adminNav) {
 }
 
 if (adminRefreshBtn) {
-    adminRefreshBtn.addEventListener("click", loadAdminDashboard);
+    adminRefreshBtn.addEventListener("click", () => loadAdminDashboard(true));
 }
 
 document.querySelectorAll(".admin-tab-btn").forEach(tabBtn => {

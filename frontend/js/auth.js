@@ -3,6 +3,7 @@ const registerForm = document.getElementById("registerForm");
 const authMessage = document.getElementById("authMessage");
 function showToast(title, message, type = "success") {
     const toastContainer = document.getElementById("toastContainer");
+    if (!toastContainer) return;
 
     const toast = document.createElement("div");
     toast.className = `toast toast-${type}`;
@@ -13,17 +14,24 @@ function showToast(title, message, type = "success") {
         icon = "🗑";
     } else if (type === "error") {
         icon = "✕";
+    } else if (type === "warning") {
+        icon = "!";
+    } else if (type === "info") {
+        icon = "i";
     }
 
     toast.innerHTML = `
         <div class="toast-icon">${icon}</div>
         <div class="toast-content">
-            <div class="toast-title">${title}</div>
-            <div class="toast-message">${message}</div>
+            <div class="toast-title"></div>
+            <div class="toast-message"></div>
         </div>
         <button class="toast-close">&times;</button>
         <div class="toast-progress"></div>
     `;
+
+    toast.querySelector(".toast-title").textContent = title;
+    toast.querySelector(".toast-message").textContent = message;
 
     toastContainer.appendChild(toast);
 
@@ -62,9 +70,12 @@ if (registerForm) {
     sessionStorage.setItem("registerSuccess", "true");
 
     window.location.href = "login.html";
+} else {
+    showToast("Registration Failed", data.message || "Unable to register.", "error");
 }
         } catch (error) {
             authMessage.textContent = "Something went wrong. Please try again.";
+            showToast("Registration Failed", "Something went wrong. Please try again.", "error");
         }
     });
 }
@@ -92,9 +103,12 @@ if (loginForm) {
                 loginForm.reset();
                 sessionStorage.setItem("loginSuccess", "true");
                 window.location.href = "index.html";
+            } else {
+                showToast("Login Failed", data.message || "Invalid credentials.", "error");
             }
         } catch (error) {
             authMessage.textContent = "Something went wrong. Please try again.";
+            showToast("Login Failed", "Something went wrong. Please try again.", "error");
         }
     });
 }
@@ -118,9 +132,13 @@ if (forgotPasswordForm) {
 
             if (response.ok) {
                 forgotPasswordForm.reset();
+                showToast("Reset Link Sent", data.message || "Check your inbox for the reset link.");
+            } else {
+                showToast("Request Failed", data.message || "Unable to send reset email.", "error");
             }
         } catch (error) {
             authMessage.textContent = "Something went wrong. Please try again.";
+            showToast("Request Failed", "Something went wrong. Please try again.", "error");
         }
     });
 }
@@ -137,11 +155,13 @@ if (resetPasswordForm) {
 
         if (!token) {
             authMessage.textContent = "Reset token is missing.";
+            showToast("Invalid Link", "Reset token is missing.", "error");
             return;
         }
 
         if (password !== confirmPassword) {
             authMessage.textContent = "Passwords do not match.";
+            showToast("Password Mismatch", "Passwords do not match.", "warning");
             return;
         }
 
@@ -160,13 +180,17 @@ if (resetPasswordForm) {
 
             if (response.ok) {
                 resetPasswordForm.reset();
+                showToast("Password Reset", "Your password has been updated. Redirecting to login...");
 
                 setTimeout(() => {
                     window.location.href = "login.html";
                 }, 2000);
+            } else {
+                showToast("Reset Failed", data.message || "Unable to reset password.", "error");
             }
         } catch (error) {
             authMessage.textContent = "Password reset failed. Please try again.";
+            showToast("Reset Failed", "Password reset failed. Please try again.", "error");
         }
     });
 }
@@ -188,9 +212,21 @@ if (sessionStorage.getItem("registerSuccess")) {
     sessionStorage.removeItem("registerSuccess");
 }
 
+if (sessionStorage.getItem("logoutSuccess")) {
+    showToast(
+        "Logged Out",
+        "You have been logged out successfully.",
+        "info"
+    );
+
+    sessionStorage.removeItem("logoutSuccess");
+}
+
 const authPageError = new URLSearchParams(window.location.search).get("error");
 if (authPageError === "disabled" && authMessage) {
     authMessage.textContent = "Your account has been deactivated by an administrator.";
+    showToast("Account Suspended", "Your account has been deactivated by an administrator.", "error");
 } else if (authPageError === "google" && authMessage) {
     authMessage.textContent = "Google sign-in failed. Please try again.";
+    showToast("Google Sign-In Failed", "Google sign-in failed. Please try again.", "error");
 }
