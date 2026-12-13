@@ -746,7 +746,7 @@ router.post("/:id/share/email", async (req, res) => {
             details: `Shared "${note.title}" with ${targetUser.email} (${role})`
         });
 
-        if (process.env.EMAIL_USER && process.env.EMAIL_PASS) {
+        if (transporter.isConfigured()) {
             const owner = await User.findById(req.session.userId);
             const ownerName = owner ? owner.name : "A user";
             const noteLink = `${req.protocol}://${req.get("host")}/index.html`;

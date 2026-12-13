@@ -6,7 +6,11 @@ const { logActivity } = require("../utils/activityLogger");
 let checking = false;
 
 async function checkAndSendReminderEmails(mailTransporter = transporter) {
-    if (checking || !process.env.EMAIL_USER || !process.env.EMAIL_PASS) {
+    const emailReady = mailTransporter && typeof mailTransporter.isConfigured === "function"
+        ? mailTransporter.isConfigured()
+        : Boolean(process.env.EMAIL_USER && (process.env.BREVO_API_KEY || process.env.EMAIL_PASS));
+
+    if (checking || !emailReady) {
         return;
     }
 
