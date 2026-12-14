@@ -119,6 +119,7 @@ let savedFormAttachments = [];
 let autoSaveTimer = null;
 let activeSavePromise = null;
 let formSessionId = 0;
+let loadedReminderKey = "";
 
 const urlShareToken = new URLSearchParams(window.location.search).get("share");
 if (urlShareToken) {
@@ -699,16 +700,35 @@ function renderFormChecklist() {
     });
 }
 
+function getCurrentReminderKey() {
+    if (!reminderToggle.checked || !reminderDate.value || !reminderTime.value) {
+        return "";
+    }
+    return `${reminderDate.value}T${reminderTime.value}`;
+}
+
+function isSelectedReminderPast() {
+    const key = getCurrentReminderKey();
+    if (!key) {
+        return false;
+    }
+    if (editingId && loadedReminderKey && key === loadedReminderKey) {
+        return false;
+    }
+    const selectedTime = new Date(key).getTime();
+    return Number.isNaN(selectedTime) || selectedTime <= Date.now();
+}
+
 function setReminderMinimum() {
     const now = new Date();
+    const minFuture = new Date(now.getTime() + 60000);
+    const minDate = `${minFuture.getFullYear()}-${String(minFuture.getMonth() + 1).padStart(2, "0")}-${String(minFuture.getDate()).padStart(2, "0")}`;
 
-    const today = now.toISOString().split("T")[0];
+    reminderDate.min = minDate;
 
-    reminderDate.min = today;
-
-    if (reminderDate.value === today) {
-        const hours = String(now.getHours()).padStart(2, "0");
-        const minutes = String(now.getMinutes()).padStart(2, "0");
+    if (reminderDate.value === minDate) {
+        const hours = String(minFuture.getHours()).padStart(2, "0");
+        const minutes = String(minFuture.getMinutes()).padStart(2, "0");
 
         reminderTime.min = `${hours}:${minutes}`;
     } else {
@@ -716,9 +736,41 @@ function setReminderMinimum() {
     }
 }
 
-reminderDate.addEventListener("change", setReminderMinimum);
+function validateReminderInputs() {
+    setReminderMinimum();
+
+    if (reminderDate.value && reminderDate.min && reminderDate.value < reminderDate.min) {
+        if (!(editingId && loadedReminderKey && getCurrentReminderKey() === loadedReminderKey)) {
+            reminderDate.value = "";
+            reminderTime.value = "";
+            showToast("Invalid Reminder", "Past dates are not allowed. Please choose a future date.", "warning");
+            return false;
+        }
+    }
+
+    if (isSelectedReminderPast()) {
+        reminderTime.value = "";
+        showToast("Invalid Reminder", "Past time is not allowed. Please choose a future time.", "warning");
+        return false;
+    }
+
+    return true;
+}
+
+reminderDate.addEventListener("change", () => {
+    if (validateReminderInputs()) {
+        scheduleAutoSave();
+    }
+});
+
+reminderTime.addEventListener("change", () => {
+    if (validateReminderInputs()) {
+        scheduleAutoSave();
+    }
+});
 
 reminderTime.addEventListener("focus", setReminderMinimum);
+reminderDate.addEventListener("focus", setReminderMinimum);
 
 function showToast(title, message, type = "success") {
     const toastContainer = document.getElementById("toastContainer");
@@ -1375,6 +1427,7 @@ addNoteBtn.addEventListener("click", () => {
     formSessionId++;
     showNotesPage();
     editingId = null;
+    loadedReminderKey = "";
     noteForm.reset();
     formChecklist = [];
     pendingFiles = [];
@@ -1384,6 +1437,7 @@ addNoteBtn.addEventListener("click", () => {
     setAutoSaveStatus("");
     newTaskDate.value = getTodayDateString();
     reminderFields.classList.add("hidden");
+    setReminderMinimum();
     formTitle.textContent = "Create Note";
     noteFormContainer.classList.remove("hidden");
 });
@@ -1402,6 +1456,7 @@ cancelBtn.addEventListener("click", () => {
     newTaskDate.value = getTodayDateString();
     reminderFields.classList.add("hidden");
     editingId = null;
+    loadedReminderKey = "";
 });
 
 async function handleAddFormTask() {
@@ -1491,6 +1546,15 @@ async function performNoteSave(isAutoSave = false) {
         } catch (_) {}
     }
 
+    if (isSelectedReminderPast()) {
+        reminderTime.value = "";
+        showToast("Invalid Reminder", "Past time is not allowed. Please choose a future date and time.", "warning");
+        if (isAutoSave) {
+            setAutoSaveStatus("");
+        }
+        return null;
+    }
+
     const currentSession = formSessionId;
     const includeReminder = !isAutoSave || !reminderToggle.checked || (reminderDate.value && reminderTime.value);
     const noteData = buildNotePayload(includeReminder);
@@ -1548,6 +1612,10 @@ async function performNoteSave(isAutoSave = false) {
             const filesToUpload = [...pendingFiles];
             pendingFiles = [];
             savedNote = await uploadAttachmentsToNote(savedNote._id, filesToUpload);
+        }
+
+        if (includeReminder) {
+            loadedReminderKey = getCurrentReminderKey();
         }
 
         syncUpdatedNote(savedNote);
@@ -1610,7 +1678,7 @@ function scheduleAutoSave() {
     el.addEventListener("input", scheduleAutoSave);
 });
 
-[noteCategory, noteFolder, reminderToggle, reminderDate, reminderTime].forEach(el => {
+[noteCategory, noteFolder, reminderToggle].forEach(el => {
     el.addEventListener("change", scheduleAutoSave);
 });
 
@@ -1628,11 +1696,7 @@ noteForm.addEventListener("submit", async (e) => {
             return;
         }
 
-        const selectedReminder = new Date(
-            `${reminderDate.value}T${reminderTime.value}`
-        );
-
-        if (selectedReminder <= new Date()) {
+        if (isSelectedReminderPast()) {
             showToast(
                 "Invalid Reminder",
                 "Please select a future date and time.",
@@ -1666,6 +1730,7 @@ noteForm.addEventListener("submit", async (e) => {
         reminderFields.classList.add("hidden");
         noteFormContainer.classList.add("hidden");
         editingId = null;
+        loadedReminderKey = "";
 
         getNotes();
     } catch (error) {
@@ -1707,12 +1772,15 @@ if (note.isReminderActive && note.reminderAt) {
 
     reminderTime.value = String(reminder.getHours()).padStart(2, "0") + ":" +
         String(reminder.getMinutes()).padStart(2, "0");
+    loadedReminderKey = `${reminderDate.value}T${reminderTime.value}`;
 } else {
     reminderToggle.checked = false;
     reminderFields.classList.add("hidden");
     reminderDate.value = "";
     reminderTime.value = "";
+    loadedReminderKey = "";
 }
+setReminderMinimum();
 }
 
 
@@ -2655,11 +2723,13 @@ if (sessionStorage.getItem("loginSuccess")) {
 reminderToggle.addEventListener("change", function () {
     if (reminderToggle.checked) {
         reminderFields.classList.remove("hidden");
+        setReminderMinimum();
         showToast("Reminder Enabled", "Choose a date and time for your reminder.", "info");
     } else {
         reminderFields.classList.add("hidden");
         reminderDate.value = "";
         reminderTime.value = "";
+        loadedReminderKey = "";
         showToast("Reminder Cleared", "Reminder turned off for this note.", "info");
     }
 });
@@ -3679,7 +3749,6 @@ if (sidebar) {
         }
     });
 }
-
 window.addEventListener("resize", () => {
     if (!isMobileViewport() && appContainer && appContainer.classList.contains("sidebar-mobile-open")) {
         closeMobileSidebar();
@@ -3687,7 +3756,6 @@ window.addEventListener("resize", () => {
         updateSidebarToggleUI();
     }
 });
-
 document.addEventListener("keydown", (event) => {
     if (event.key === "Escape" && isMobileViewport() && isSidebarOpen()) {
         closeMobileSidebar();

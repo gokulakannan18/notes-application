@@ -53,25 +53,60 @@ async function createVersionSnapshot(note, userId) {
     };
 }
 
+function normalizeVersionContent(item) {
+    return {
+        title: typeof item.title === "string" ? item.title.trim() : "",
+        description: typeof item.description === "string" ? item.description.trim() : "",
+        category: typeof item.category === "string" && item.category.trim() ? item.category.trim() : "Personal",
+        tags: Array.isArray(item.tags)
+            ? item.tags.map(tag => String(tag).trim()).filter(Boolean)
+            : [],
+        checklist: Array.isArray(item.checklist)
+            ? item.checklist.map(task => ({
+                text: typeof task.text === "string" ? task.text.trim() : "",
+                completed: Boolean(task.completed),
+                dueDate: typeof task.dueDate === "string" ? task.dueDate.trim() : ""
+            }))
+            : []
+    };
+}
+
+function isSameVersionContent(first, second) {
+    const a = normalizeVersionContent(first);
+    const b = normalizeVersionContent(second);
+
+    return (
+        a.title === b.title &&
+        a.description === b.description &&
+        a.category === b.category &&
+        JSON.stringify(a.tags) === JSON.stringify(b.tags) &&
+        JSON.stringify(a.checklist) === JSON.stringify(b.checklist)
+    );
+}
+
 function hasContentChanged(existingNote, updateData) {
-    if (updateData.title !== undefined && updateData.title !== existingNote.title) return true;
-    if (updateData.description !== undefined && updateData.description !== (existingNote.description || "")) return true;
-    if (updateData.category !== undefined && updateData.category !== (existingNote.category || "Personal")) return true;
-    if (updateData.tags !== undefined && JSON.stringify(updateData.tags) !== JSON.stringify(existingNote.tags || [])) return true;
-    if (updateData.checklist !== undefined) {
-        const prev = (existingNote.checklist || []).map(i => ({
-            text: i.text,
-            completed: Boolean(i.completed),
-            dueDate: i.dueDate || ""
-        }));
-        const next = updateData.checklist.map(i => ({
-            text: i.text,
-            completed: Boolean(i.completed),
-            dueDate: i.dueDate || ""
-        }));
-        if (JSON.stringify(prev) !== JSON.stringify(next)) return true;
+    const current = normalizeVersionContent(existingNote);
+    const next = normalizeVersionContent({
+        title: updateData.title !== undefined ? updateData.title : current.title,
+        description: updateData.description !== undefined ? updateData.description : current.description,
+        category: updateData.category !== undefined ? updateData.category : current.category,
+        tags: updateData.tags !== undefined ? updateData.tags : current.tags,
+        checklist: updateData.checklist !== undefined ? updateData.checklist : current.checklist
+    });
+
+    return !isSameVersionContent(current, next);
+}
+
+function isNewVersionSnapshot(versions, snapshot) {
+    if (!Array.isArray(versions)) {
+        return true;
     }
-    return false;
+    return !versions.some(version => isSameVersionContent(version, snapshot));
+}
+
+function isValidFutureReminder(reminderAt) {
+    const timestamp = new Date(reminderAt).getTime();
+    return !Number.isNaN(timestamp) && timestamp > Date.now();
 }
 
 function cleanChecklist(checklist) {
@@ -114,6 +149,15 @@ router.post("/", async (req, res) => {
 
         if (!trimmedDescription && cleanedChecklist.length === 0 && !req.body.hasPendingAttachments) {
             return res.status(400).json({ message: "Description, checklist task, or attachment is required" });
+        }
+
+        if (isReminderActive) {
+            if (!reminderAt || Number.isNaN(new Date(reminderAt).getTime())) {
+                return res.status(400).json({ message: "Please select a valid reminder date and time" });
+            }
+            if (!isValidFutureReminder(reminderAt)) {
+                return res.status(400).json({ message: "Reminder date and time cannot be in the past" });
+            }
         }
 
         const note = await Note.create({
@@ -325,11 +369,23 @@ router.put("/:id", async (req, res) => {
                 updateData.reminderTimeZone = "";
                 updateData.reminderEmailSent = false;
             }
-        } else if (req.body.isReminderActive === true && req.body.reminderAt) {
+        } else if (req.body.isReminderActive === true) {
+            if (!req.body.reminderAt) {
+                return res.status(400).json({ message: "Please select both reminder date and time" });
+            }
+
             const oldTime = existingNote.reminderAt
                 ? new Date(existingNote.reminderAt).getTime()
                 : null;
             const newTime = new Date(req.body.reminderAt).getTime();
+
+            if (Number.isNaN(newTime)) {
+                return res.status(400).json({ message: "Invalid reminder date and time" });
+            }
+
+            if ((!existingNote.isReminderActive || oldTime !== newTime) && !isValidFutureReminder(req.body.reminderAt)) {
+                return res.status(400).json({ message: "Reminder date and time cannot be in the past" });
+            }
 
             updateData.isReminderCompleted = false;
             updateData.reminderUser = existingNote.reminderUser || existingNote.user || req.session.userId;
@@ -350,7 +406,9 @@ router.put("/:id", async (req, res) => {
 
         if (hasContentChanged(existingNote, updateData)) {
             const snapshot = await createVersionSnapshot(existingNote, req.session.userId);
-            updateData.versions = [...(existingNote.versions || []), snapshot].slice(-20);
+            if (isNewVersionSnapshot(existingNote.versions, snapshot)) {
+                updateData.versions = [...(existingNote.versions || []), snapshot].slice(-20);
+            }
         }
 
         const note = await Note.findByIdAndUpdate(
@@ -988,8 +1046,14 @@ router.post("/:id/versions/:versionId/restore", async (req, res) => {
             return res.status(404).json({ message: "Version not found" });
         }
 
+        if (!hasContentChanged(note, targetVersion)) {
+            return res.json(note);
+        }
+
         const currentSnapshot = await createVersionSnapshot(note, req.session.userId);
-        note.versions = [...note.versions, currentSnapshot].slice(-20);
+        if (isNewVersionSnapshot(note.versions, currentSnapshot)) {
+            note.versions = [...(note.versions || []), currentSnapshot].slice(-20);
+        }
 
         note.title = targetVersion.title;
         note.description = targetVersion.description || "";
